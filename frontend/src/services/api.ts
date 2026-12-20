@@ -1,4 +1,16 @@
-import type { AuthResponse, HealthResponse, User, WeatherGrid, WeatherPoint } from "../types";
+import type {
+  AuthResponse,
+  Boat,
+  HealthResponse,
+  PolarData,
+  ProjectionPoint,
+  RaceDetail,
+  RaceSummary,
+  ScheduledOrder,
+  User,
+  WeatherGrid,
+  WeatherPoint,
+} from "../types";
 
 const TOKEN_STORAGE_KEY = "offshore2d_jwt";
 
@@ -100,4 +112,53 @@ export const weatherApi = {
     apiFetch<WeatherGrid>(
       `/api/weather/grid?min_lat=${minLat.toFixed(3)}&max_lat=${maxLat.toFixed(3)}&min_lon=${minLon.toFixed(3)}&max_lon=${maxLon.toFixed(3)}&offset_hours=${offsetHours}&nx=${nx}&ny=${ny}`
     ),
+};
+
+export const racesApi = {
+  list: () => apiFetch<RaceSummary[]>("/api/races"),
+  detail: (raceId: number) => apiFetch<RaceDetail>(`/api/races/${raceId}`),
+  join: (raceId: number) => apiFetch<Boat>(`/api/races/${raceId}/join`, { method: "POST" }),
+  setTimeScale: (raceId: number, timeScale: number) =>
+    apiFetch<{ id: number; time_scale: number }>(`/api/races/${raceId}/time-scale`, {
+      method: "PATCH",
+      body: JSON.stringify({ time_scale: timeScale }),
+    }),
+};
+
+export const boatsApi = {
+  control: (
+    boatId: number,
+    payload: {
+      mode?: "HDG" | "TWA";
+      target_value?: number;
+      sail_mode?: "AUTO" | "MANUAL";
+      current_sail?: Boat["current_sail"];
+    }
+  ) =>
+    apiFetch<Boat>(`/api/boats/${boatId}/control`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  projection: (boatId: number, hours = 24) =>
+    apiFetch<{ boat_id: number; hours: number; points: ProjectionPoint[] }>(
+      `/api/boats/${boatId}/projection?hours=${hours}`
+    ),
+  polar: (boatId: number) => apiFetch<PolarData>(`/api/boats/${boatId}/polar`),
+  createOrder: (
+    boatId: number,
+    payload: {
+      order_type: "TIME" | "WAYPOINT";
+      execute_at?: string;
+      waypoint_lat?: number;
+      waypoint_lon?: number;
+      mode: "HDG" | "TWA";
+      target_value: number;
+    }
+  ) =>
+    apiFetch<ScheduledOrder>(`/api/boats/${boatId}/orders`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteOrder: (boatId: number, orderId: number) =>
+    apiFetch<void>(`/api/boats/${boatId}/orders/${orderId}`, { method: "DELETE" }),
 };
