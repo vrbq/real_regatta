@@ -1,0 +1,35 @@
+{
+  "slug": "transat-atlantique",
+  "name": "Transat Atlantique",
+  "description": "Traversée de l'Atlantique Nord en IMOCA 60 depuis le Golfe de Gascogne jusqu'aux Antilles via les Açores (×10).",
+  "boat_class": "imoca",
+  "time_scale": 10.0,
+  "start": { "lat": 47.20, "lon": -5.20, "heading": 240.0 },
+  "bounds": { "min_lat": 12.0, "max_lat": 50.0, "min_lon": -65.0, "max_lon": -2.0 },
+  "checkpoints": [
+    {
+      "name": "Porte Cap Finisterre Ouest",
+      "type": "gate",
+      "lat": 43.20,
+      "lon": -11.50,
+      "radius_nm": 25.0,
+      "line": [[-12.20, 43.20], [-10.80, 43.20]]
+    },
+    {
+      "name": "Porte Açores Sud",
+      "type": "gate",
+      "lat": 36.20,
+      "lon": -26.50,
+      "radius_nm": 30.0,
+      "line": [[-26.50, 35.40], [-26.50, 37.00]]
+    },
+    {
+      "name": "Arrivée Guadeloupe",
+      "type": "finish",
+      "lat": 16.25,
+      "lon": -60.80,
+      "radius_nm": 25.0,
+      "line": [[-60.80, 15.70], [-60.80, 16.80]]
+    }
+  ]
+}

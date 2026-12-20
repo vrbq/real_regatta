@@ -1,0 +1,35 @@
+{
+  "slug": "sprint-manche-bretagne",
+  "name": "Sprint Manche / Bretagne",
+  "description": "Course côtière rapide en Class40 autour de la pointe Bretagne et de la Manche (accélérée ×60 : 1h simulée / min).",
+  "boat_class": "class40",
+  "time_scale": 60.0,
+  "start": { "lat": 48.75, "lon": -3.95, "heading": 265.0 },
+  "bounds": { "min_lat": 46.5, "max_lat": 51.5, "min_lon": -8.0, "max_lon": -0.5 },
+  "checkpoints": [
+    {
+      "name": "Porte Ouessant Ouest",
+      "type": "gate",
+      "lat": 48.55,
+      "lon": -5.55,
+      "radius_nm": 8.0,
+      "line": [[-5.75, 48.55], [-5.35, 48.55]]
+    },
+    {
+      "name": "Bouée Mer Celtique",
+      "type": "gate",
+      "lat": 50.25,
+      "lon": -6.60,
+      "radius_nm": 10.0,
+      "line": [[-6.85, 50.25], [-6.35, 50.25]]
+    },
+    {
+      "name": "Arrivée Manche Ouest",
+      "type": "finish",
+      "lat": 49.80,
+      "lon": -3.40,
+      "radius_nm": 8.0,
+      "line": [[-3.40, 49.65], [-3.40, 49.95]]
+    }
+  ]
+}

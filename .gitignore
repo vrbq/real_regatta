@@ -19,4 +19,4 @@ frontend/dist/
 .env
 backend/data/weather_cache/*.json
 backend/data/weather_cache/*.npz
-data/
+/data/

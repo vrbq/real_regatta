@@ -1,0 +1,51 @@
+{
+  "slug": "tour-du-monde",
+  "name": "Tour du Monde (Vendée)",
+  "description": "Tour du monde en solitaire en IMOCA 60 par les trois grands caps : Bonne-Espérance, Leeuwin et Horn (temps réel ×1).",
+  "boat_class": "imoca",
+  "time_scale": 1.0,
+  "start": { "lat": 46.20, "lon": -3.20, "heading": 225.0 },
+  "bounds": { "min_lat": -62.0, "max_lat": 52.0, "min_lon": -180.0, "max_lon": 180.0 },
+  "checkpoints": [
+    {
+      "name": "Équateur Atlantique",
+      "type": "gate",
+      "lat": 0.0,
+      "lon": -28.0,
+      "radius_nm": 60.0,
+      "line": [[-32.0, 0.0], [-24.0, 0.0]]
+    },
+    {
+      "name": "Cap de Bonne-Espérance",
+      "type": "gate",
+      "lat": -36.5,
+      "lon": 18.5,
+      "radius_nm": 60.0,
+      "line": [[18.5, -35.0], [18.5, -39.0]]
+    },
+    {
+      "name": "Cap Leeuwin",
+      "type": "gate",
+      "lat": -37.5,
+      "lon": 115.0,
+      "radius_nm": 60.0,
+      "line": [[115.0, -35.5], [115.0, -40.0]]
+    },
+    {
+      "name": "Cap Horn",
+      "type": "gate",
+      "lat": -56.5,
+      "lon": -67.2,
+      "radius_nm": 60.0,
+      "line": [[-67.2, -55.5], [-67.2, -58.5]]
+    },
+    {
+      "name": "Arrivée Les Sables-d'Olonne",
+      "type": "finish",
+      "lat": 46.20,
+      "lon": -3.20,
+      "radius_nm": 25.0,
+      "line": [[-3.60, 46.20], [-2.80, 46.20]]
+    }
+  ]
+}
