@@ -7,12 +7,13 @@ import {
   Clock,
   Compass,
   Crosshair,
+  ExternalLink,
   Flag,
+  LogIn,
   LogOut,
   Map as MapIcon,
   Trophy,
 } from "lucide-react";
-import { AuthGate } from "./components/AuthGate";
 import { CompassControl } from "./components/CompassControl";
 import { LeaderboardPanel } from "./components/LeaderboardPanel";
 import { NauticalMap } from "./components/NauticalMap";
@@ -21,25 +22,31 @@ import { PolarChart } from "./components/PolarChart";
 import { RaceSelectorModal } from "./components/RaceSelectorModal";
 import { WeatherTimeline } from "./components/WeatherTimeline";
 import { WindParticleLayer } from "./components/WindParticleLayer";
-import { useAuth } from "./hooks/useAuth";
-import { useRaceSync } from "./hooks/useRaceSync";
-import { boatsApi } from "./services/api";
-import type { Boat } from "./types";
+import { useFirebaseAuth } from "./hooks/useFirebaseAuth";
+import { useFirestoreRace } from "./hooks/useFirestoreRace";
 
 type PanelTab = "helm" | "polar" | "orders" | "fleet";
 
 export const App: React.FC = () => {
-  const { user, loading, login, register, logout } = useAuth();
+  const { user, loading, authError, needsBrowserFallback, signInWithGoogle, logout } =
+    useFirebaseAuth();
+
   const {
     races,
+    activeRace,
     activeRaceId,
-    raceDetail,
+    selectRace,
+    fleet,
+    myBoat,
+    myTrack,
+    myOrders,
     projection,
     polar,
-    selectRace,
     joinRace,
-    refreshActiveRace,
-  } = useRaceSync(user);
+    updateControl,
+    createOrder,
+    deleteOrder,
+  } = useFirestoreRace(user, signInWithGoogle);
 
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   const [weatherOffsetHours, setWeatherOffsetHours] = useState(0);
@@ -49,8 +56,6 @@ export const App: React.FC = () => {
   const [raceModalOpen, setRaceModalOpen] = useState(false);
   const [pickingWaypoint, setPickingWaypoint] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lon: number } | null>(null);
-
-  const myBoat = raceDetail?.my_boat ?? null;
 
   const focusCoords = useCallback(
     (lat: number, lon: number, zoom?: number) => {
@@ -66,55 +71,15 @@ export const App: React.FC = () => {
 
   // Fly to boat or race start whenever active race changes
   useEffect(() => {
-    if (!mapInstance || !raceDetail) return;
-    if (raceDetail.my_boat) {
-      focusCoords(raceDetail.my_boat.lat, raceDetail.my_boat.lon, raceDetail.slug === "sprint-manche-bretagne" ? 7 : 4.5);
-    } else if (raceDetail.start) {
-      focusCoords(raceDetail.start.lat, raceDetail.start.lon, raceDetail.slug === "sprint-manche-bretagne" ? 7 : 4.5);
+    if (!mapInstance || !activeRace) return;
+    const targetZoom = activeRace.slug === "sprint-manche-bretagne" ? 7 : 4.5;
+    if (myBoat) {
+      focusCoords(myBoat.lat, myBoat.lon, targetZoom);
+    } else {
+      focusCoords(activeRace.start.lat, activeRace.start.lon, targetZoom);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapInstance, raceDetail?.id]);
-
-  const handleUpdateControl = useCallback(
-    async (payload: {
-      mode?: "HDG" | "TWA";
-      target_value?: number;
-      sail_mode?: "AUTO" | "MANUAL";
-      current_sail?: Boat["current_sail"];
-    }) => {
-      if (!myBoat) return;
-      await boatsApi.control(myBoat.id, payload);
-      await refreshActiveRace();
-    },
-    [myBoat, refreshActiveRace]
-  );
-
-  const handleCreateOrder = useCallback(
-    async (payload: {
-      order_type: "TIME" | "WAYPOINT";
-      execute_at?: string;
-      waypoint_lat?: number;
-      waypoint_lon?: number;
-      mode: "HDG" | "TWA";
-      target_value: number;
-    }) => {
-      if (!myBoat) return;
-      await boatsApi.createOrder(myBoat.id, payload);
-      setPickingWaypoint(false);
-      setPickedCoords(null);
-      await refreshActiveRace();
-    },
-    [myBoat, refreshActiveRace]
-  );
-
-  const handleDeleteOrder = useCallback(
-    async (orderId: number) => {
-      if (!myBoat) return;
-      await boatsApi.deleteOrder(myBoat.id, orderId);
-      await refreshActiveRace();
-    },
-    [myBoat, refreshActiveRace]
-  );
+  }, [mapInstance, activeRace.id]);
 
   const handleMapClick = useCallback((lat: number, lon: number) => {
     setPickedCoords({ lat, lon });
@@ -134,10 +99,6 @@ export const App: React.FC = () => {
     );
   }
 
-  if (!user) {
-    return <AuthGate onLogin={login} onRegister={register} />;
-  }
-
   const tabs: { id: PanelTab; label: string; icon: React.ReactNode }[] = [
     { id: "helm", label: "Barre", icon: <Compass className="h-4 w-4" /> },
     { id: "polar", label: "Polaire", icon: <Activity className="h-4 w-4" /> },
@@ -145,17 +106,17 @@ export const App: React.FC = () => {
     { id: "fleet", label: "Flotte", icon: <Trophy className="h-4 w-4" /> },
   ];
 
-  const renderPanelContent = () => {
-    if (!raceDetail) {
-      return <p className="text-xs text-slate-400">Chargement de la course...</p>;
-    }
+  const skipperLabel = user
+    ? user.displayName || user.email?.split("@")[0] || "Skipper"
+    : "Mode visiteur";
 
+  const renderPanelContent = () => {
     if (activeTab === "fleet") {
       return (
         <LeaderboardPanel
-          fleet={raceDetail.fleet}
+          fleet={fleet}
           myBoatId={myBoat?.id ?? null}
-          totalCheckpoints={raceDetail.checkpoints.length}
+          totalCheckpoints={activeRace.checkpoints.length}
           onFocusBoat={(b) => focusCoords(b.lat, b.lon)}
         />
       );
@@ -165,15 +126,32 @@ export const App: React.FC = () => {
       return (
         <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-center">
           <p className="text-xs text-slate-200">
-            Vous observez <strong>{raceDetail.name}</strong>. Prenez le départ pour piloter votre bateau !
+            Prenez le départ de <strong>{activeRace.name}</strong> ({activeRace.boat_class.toUpperCase()})
+            et retrouvez votre bateau en temps réel sur téléphone et ordinateur.
           </p>
           <button
             type="button"
-            onClick={() => void joinRace(raceDetail.id)}
+            onClick={() => void joinRace(activeRace.id)}
             className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 text-xs font-bold text-ocean-950 hover:bg-emerald-400"
           >
-            <Flag className="h-4 w-4" /> Rejoindre la course
+            <Flag className="h-4 w-4" />
+            {user ? "Rejoindre le départ" : "Se connecter avec Google & Partir"}
           </button>
+          {authError && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-950/60 p-2 text-[11px] text-amber-200">
+              {authError}
+            </div>
+          )}
+          {needsBrowserFallback && (
+            <a
+              href={window.location.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-3 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25"
+            >
+              <ExternalLink className="h-4 w-4" /> Open in Browser to Sign In
+            </a>
+          )}
         </div>
       );
     }
@@ -181,11 +159,12 @@ export const App: React.FC = () => {
     if (activeTab === "helm") {
       return (
         <div className="space-y-3">
-          {/* Instrument grid */}
           <div className="grid grid-cols-3 gap-1.5 text-center">
             <div className="rounded-xl bg-ocean-900/90 p-2">
               <div className="text-[10px] text-slate-400">BSP</div>
-              <div className="font-mono text-sm font-bold text-cyan-300">{myBoat.speed.toFixed(1)} kt</div>
+              <div className="font-mono text-sm font-bold text-cyan-300">
+                {myBoat.speed.toFixed(1)} kt
+              </div>
             </div>
             <div className="rounded-xl bg-ocean-900/90 p-2">
               <div className="text-[10px] text-slate-400">TWS / TWD</div>
@@ -195,11 +174,13 @@ export const App: React.FC = () => {
             </div>
             <div className="rounded-xl bg-ocean-900/90 p-2">
               <div className="text-[10px] text-slate-400">DTF</div>
-              <div className="font-mono text-sm font-bold text-emerald-300">{myBoat.dtf_nm.toFixed(0)} NM</div>
+              <div className="font-mono text-sm font-bold text-emerald-300">
+                {myBoat.dtf_nm.toFixed(0)} NM
+              </div>
             </div>
           </div>
 
-          <CompassControl boat={myBoat} onUpdateControl={handleUpdateControl} />
+          <CompassControl boat={myBoat} onUpdateControl={updateControl} />
         </div>
       );
     }
@@ -209,7 +190,7 @@ export const App: React.FC = () => {
         <PolarChart
           polar={polar}
           onSelectVmgTwa={(twa) => {
-            void handleUpdateControl({ mode: "TWA", target_value: twa });
+            void updateControl({ mode: "TWA", target_value: twa });
           }}
         />
       );
@@ -217,15 +198,19 @@ export const App: React.FC = () => {
 
     return (
       <OrdersPanel
-        orders={raceDetail.my_orders}
+        orders={myOrders}
         pickingWaypoint={pickingWaypoint}
         pickedCoords={pickedCoords}
         onStartPickWaypoint={() => {
           setPickingWaypoint(true);
           setDrawerOpen(false);
         }}
-        onCreateOrder={handleCreateOrder}
-        onDeleteOrder={handleDeleteOrder}
+        onCreateOrder={async (payload) => {
+          await createOrder(payload);
+          setPickingWaypoint(false);
+          setPickedCoords(null);
+        }}
+        onDeleteOrder={deleteOrder}
       />
     );
   };
@@ -235,17 +220,21 @@ export const App: React.FC = () => {
       {/* Fullscreen Map + Wind Particle Overlay */}
       <div className="absolute inset-0">
         <NauticalMap
-          checkpoints={raceDetail?.checkpoints ?? []}
-          fleet={raceDetail?.fleet ?? []}
+          checkpoints={activeRace.checkpoints}
+          fleet={fleet}
           myBoatId={myBoat?.id ?? null}
-          myTrack={raceDetail?.my_track ?? []}
+          myTrack={myTrack}
           projection={projection}
-          orders={raceDetail?.my_orders ?? []}
+          orders={myOrders}
           pickingWaypoint={pickingWaypoint}
           onMapClick={handleMapClick}
           onMapReady={setMapInstance}
         />
-        <WindParticleLayer map={mapInstance} offsetHours={weatherOffsetHours} visible={windVisible} />
+        <WindParticleLayer
+          map={mapInstance}
+          offsetHours={weatherOffsetHours}
+          visible={windVisible}
+        />
       </div>
 
       {/* Picking waypoint floating banner */}
@@ -266,12 +255,12 @@ export const App: React.FC = () => {
             <MapIcon className="h-4 w-4 shrink-0 text-cyan-400" />
             <div className="min-w-0">
               <div className="truncate text-xs font-bold leading-tight text-white md:text-sm">
-                {raceDetail?.name ?? "Offshore 2D"}
+                {activeRace.name}
               </div>
               <div className="truncate text-[10px] text-cyan-300">
-                {user.username}
+                {skipperLabel}
                 {myBoat?.rank ? ` • #${myBoat.rank}` : ""}
-                {raceDetail ? ` • ×${raceDetail.time_scale}` : ""}
+                {` • ×${activeRace.time_scale}`}
               </div>
             </div>
           </button>
@@ -314,15 +303,26 @@ export const App: React.FC = () => {
               <Crosshair className="h-4 w-4" />
             </button>
           )}
-          <button
-            type="button"
-            onClick={logout}
-            title="Changer de compte / Déconnexion"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-ocean-950/88 px-2.5 text-xs font-medium text-slate-300 shadow-lg backdrop-blur-md transition hover:border-rose-400/50 hover:text-white"
-          >
-            <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">Déconnexion</span>
-          </button>
+          {user ? (
+            <button
+              type="button"
+              onClick={() => void logout()}
+              title="Déconnexion"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-ocean-950/88 px-2.5 text-xs font-medium text-slate-300 shadow-lg backdrop-blur-md transition hover:border-rose-400/50 hover:text-white"
+            >
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">Déconnexion</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void signInWithGoogle()}
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-ocean-950 shadow-lg transition hover:bg-cyan-400"
+            >
+              <LogIn className="h-4 w-4" />
+              <span>Sign in with Google</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -427,7 +427,7 @@ export const App: React.FC = () => {
         races={races}
         activeRaceId={activeRaceId}
         onClose={() => setRaceModalOpen(false)}
-        onSelect={(id) => void selectRace(id)}
+        onSelect={(id) => selectRace(id)}
         onJoin={(id) => void joinRace(id)}
       />
     </div>

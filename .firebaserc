@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "exemplary-terminus-vm2sj",
+    "production": "exemplary-terminus-vm2sj"
+  }
+}

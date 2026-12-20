@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "Boat": {
+      "title": "Boat",
+      "description": "Player boat state in a race, persisted for real-time cross-device sync and fleet leaderboard.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the skipper who owns this boat.",
+          "maxLength": 128
+        },
+        "raceSlug": {
+          "type": "string",
+          "description": "Slug of the race (sprint-manche-bretagne, transat-atlantique, tour-du-monde).",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Skipper display name.",
+          "maxLength": 64
+        },
+        "lat": { "type": "number", "description": "Latitude in decimal degrees." },
+        "lon": { "type": "number", "description": "Longitude in decimal degrees." },
+        "heading": { "type": "number", "description": "Current heading in [0, 360)." },
+        "mode": { "type": "string", "description": "Steering mode: HDG or TWA.", "maxLength": 8 },
+        "targetValue": { "type": "number", "description": "Target HDG or signed TWA." },
+        "sailMode": { "type": "string", "description": "AUTO or MANUAL.", "maxLength": 8 },
+        "currentSail": { "type": "string", "description": "Active sail code.", "maxLength": 16 },
+        "sailPenaltyUntil": { "type": "number", "description": "Epoch ms until sail change penalty ends (0 if none)." },
+        "speed": { "type": "number", "description": "Boat speed in knots." },
+        "tws": { "type": "number", "description": "True wind speed in knots." },
+        "twd": { "type": "number", "description": "True wind direction in degrees." },
+        "twa": { "type": "number", "description": "Signed true wind angle in degrees." },
+        "isGrounded": { "type": "boolean", "description": "True when grounded on coastline." },
+        "nextCheckpointIdx": { "type": "number", "description": "Index of next course gate/finish." },
+        "dtfNm": { "type": "number", "description": "Distance to finish in nautical miles." },
+        "finishTime": { "type": "number", "description": "Epoch ms of finish (0 if still racing)." },
+        "updatedAt": { "type": "number", "description": "Epoch ms of last update." },
+        "track": {
+          "type": "array",
+          "description": "Recent track points [{lat, lon, ts}]."
+        }
+      },
+      "required": [
+        "ownerId",
+        "raceSlug",
+        "name",
+        "lat",
+        "lon",
+        "heading",
+        "mode",
+        "targetValue",
+        "sailMode",
+        "currentSail",
+        "speed",
+        "tws",
+        "twd",
+        "twa",
+        "isGrounded",
+        "nextCheckpointIdx",
+        "dtfNm",
+        "updatedAt"
+      ]
+    },
+    "ScheduledOrder": {
+      "title": "ScheduledOrder",
+      "description": "Time or waypoint steering order scheduled by a skipper.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Firebase Auth UID of the skipper.", "maxLength": 128 },
+        "boatId": { "type": "string", "description": "Document ID of the target boat.", "maxLength": 128 },
+        "raceSlug": { "type": "string", "description": "Race slug.", "maxLength": 64, "pattern": "^[a-z0-9-]+$" },
+        "orderType": { "type": "string", "description": "TIME or WAYPOINT.", "maxLength": 16 },
+        "executeAt": { "type": "number", "description": "Epoch ms when TIME order triggers (0 if WAYPOINT)." },
+        "waypointLat": { "type": "number", "description": "Waypoint latitude (0 if TIME)." },
+        "waypointLon": { "type": "number", "description": "Waypoint longitude (0 if TIME)." },
+        "mode": { "type": "string", "description": "HDG or TWA.", "maxLength": 8 },
+        "targetValue": { "type": "number", "description": "Target heading or TWA." },
+        "executed": { "type": "boolean", "description": "Whether the order has already triggered." },
+        "createdAt": { "type": "number", "description": "Epoch ms of creation." }
+      },
+      "required": [
+        "ownerId",
+        "boatId",
+        "raceSlug",
+        "orderType",
+        "mode",
+        "targetValue",
+        "executed",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/boats/{boatId}": {
+      "schema": "Boat",
+      "description": "Skipper boats across races; readable by signed-in skippers for live fleet/leaderboard, writable only by owner."
+    },
+    "/orders/{orderId}": {
+      "schema": "ScheduledOrder",
+      "description": "Private scheduled TIME and WAYPOINT orders; readable and writable only by owner."
+    }
+  }
+}
