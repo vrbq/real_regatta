@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100dvh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: #050d1a;
+  overscroll-behavior: none;
+}
+
+.maplibregl-canvas {
+  touch-action: none;
+}
+
+.maplibregl-ctrl-attrib {
+  background: rgba(5, 13, 26, 0.7) !important;
+  color: #94a3b8 !important;
+  font-size: 10px !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: #38bdf8 !important;
+}
