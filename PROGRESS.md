@@ -8,12 +8,12 @@
   - [x] Frontend React/Vite/Tailwind/MapLibre + `AuthGate` + layout responsive `100dvh` + `manifest.webmanifest`
   - [x] `docker-compose.yml` + `frontend/nginx.conf` + `.env.example`
   - [x] Validation Étape 1 (`pytest`, `npm run build`) + commit & push
-- [ ] **Étape 2** : Pipeline Météo GFS & Particules de Vent
-  - [ ] Client Open-Meteo GFS + cache local + fallback synthétique
-  - [ ] Interpolation bilinéaire spatiale + linéaire temporelle sur U/V + tests `pytest` (dont 359°/1°)
-  - [ ] Endpoints `/api/weather/grid` et `/api/weather/point`
-  - [ ] Couche particules de vent animées MapLibre + slider temporel `T+0h` à `T+120h`
-  - [ ] Validation Étape 2 + commit & push
+- [x] **Étape 2** : Pipeline Météo GFS & Particules de Vent
+  - [x] Client Open-Meteo GFS + cache local + fallback synthétique
+  - [x] Interpolation bilinéaire spatiale + linéaire temporelle sur U/V + tests `pytest` (dont 359°/1°)
+  - [x] Endpoints `/api/weather/grid` et `/api/weather/point`
+  - [x] Couche particules de vent animées MapLibre + slider temporel `T+0h` à `T+120h`
+  - [x] Validation Étape 2 + commit & push
 - [ ] **Étape 3** : Moteur Physique, Polaires & Pilotage Tactile/Desktop
   - [ ] Polaires `imoca.csv` et `class40.csv`
   - [ ] Moteur physique (`TWA`, `BSP`, no-go, voiles + pénalité, géodésie `pyproj`) + tests `pytest`

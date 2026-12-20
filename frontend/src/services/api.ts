@@ -1,4 +1,4 @@
-import type { AuthResponse, HealthResponse, User } from "../types";
+import type { AuthResponse, HealthResponse, User, WeatherGrid, WeatherPoint } from "../types";
 
 const TOKEN_STORAGE_KEY = "offshore2d_jwt";
 
@@ -81,4 +81,23 @@ export const authApi = {
       body: JSON.stringify({ last_race_id }),
     }),
   health: () => apiFetch<HealthResponse>("/api/health"),
+};
+
+export const weatherApi = {
+  getPoint: (lat: number, lon: number, offsetHours = 0) =>
+    apiFetch<WeatherPoint>(
+      `/api/weather/point?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&offset_hours=${encodeURIComponent(offsetHours)}`
+    ),
+  getGrid: (
+    minLat: number,
+    maxLat: number,
+    minLon: number,
+    maxLon: number,
+    offsetHours = 0,
+    nx = 24,
+    ny = 18
+  ) =>
+    apiFetch<WeatherGrid>(
+      `/api/weather/grid?min_lat=${minLat.toFixed(3)}&max_lat=${maxLat.toFixed(3)}&min_lon=${minLon.toFixed(3)}&max_lon=${maxLon.toFixed(3)}&offset_hours=${offsetHours}&nx=${nx}&ny=${ny}`
+    ),
 };

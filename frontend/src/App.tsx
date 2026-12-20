@@ -1,12 +1,18 @@
 import React, { useState } from "react";
+import type { Map as MapLibreMap } from "maplibre-gl";
 import { ChevronDown, ChevronUp, Compass, LogOut, Navigation, Wind } from "lucide-react";
 import { AuthGate } from "./components/AuthGate";
 import { NauticalMap } from "./components/NauticalMap";
+import { WeatherTimeline } from "./components/WeatherTimeline";
+import { WindParticleLayer } from "./components/WindParticleLayer";
 import { useAuth } from "./hooks/useAuth";
 
 export const App: React.FC = () => {
   const { user, loading, login, register, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
+  const [weatherOffsetHours, setWeatherOffsetHours] = useState(0);
+  const [windVisible, setWindVisible] = useState(true);
 
   if (loading) {
     return (
@@ -25,9 +31,10 @@ export const App: React.FC = () => {
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-ocean-950 text-slate-100">
-      {/* Fullscreen Map */}
+      {/* Fullscreen Map + Wind Particle Overlay */}
       <div className="absolute inset-0">
-        <NauticalMap />
+        <NauticalMap onMapReady={setMapInstance} />
+        <WindParticleLayer map={mapInstance} offsetHours={weatherOffsetHours} visible={windVisible} />
       </div>
 
       {/* Top Compact Instrument Bar (Mobile + Desktop) */}
@@ -77,10 +84,17 @@ export const App: React.FC = () => {
             <div className="mt-1 font-mono text-xl font-bold text-white">-- kt</div>
           </div>
         </div>
-        <p className="text-xs text-slate-400">
-          Le moteur météo GFS, les polaires et le pilotage arrivent dans les étapes suivantes.
-        </p>
       </aside>
+
+      {/* Weather Timeline Bar (Bottom right on Desktop, Above Bottom Sheet on Mobile) */}
+      <div className="pointer-events-none absolute bottom-[84px] left-2.5 right-2.5 z-20 md:bottom-4 md:left-[344px] md:right-4 md:max-w-md">
+        <WeatherTimeline
+          offsetHours={weatherOffsetHours}
+          onChange={setWeatherOffsetHours}
+          windVisible={windVisible}
+          onToggleWind={() => setWindVisible((v) => !v)}
+        />
+      </div>
 
       {/* Mobile Bottom Sheet (< 768px) */}
       <section
