@@ -8,7 +8,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import settings
 from app.core.db import Base, get_db
+from app.core.seed import seed_races_and_bots
 from app.main import app
 
 
@@ -20,6 +22,7 @@ def db_session() -> Generator[Session, None, None]:
     Base.metadata.create_all(bind=eng)
     TestingSessionLocal = sessionmaker(bind=eng, autocommit=False, autoflush=False, expire_on_commit=False)
     session = TestingSessionLocal()
+    seed_races_and_bots(session)
     try:
         yield session
     finally:
@@ -30,6 +33,9 @@ def db_session() -> Generator[Session, None, None]:
 
 @pytest.fixture()
 def client(db_session: Session) -> Generator[TestClient, None, None]:
+    prev_workers = settings.enable_background_workers
+    settings.enable_background_workers = False
+
     def override_get_db():
         try:
             yield db_session
@@ -40,3 +46,4 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
     with TestClient(app) as tc:
         yield tc
     app.dependency_overrides.clear()
+    settings.enable_background_workers = prev_workers
