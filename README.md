@@ -21,7 +21,33 @@ Clone 2D open-source de *Virtual Regatta Offshore*, **sans pay-to-win**, auto-h�
 
 ---
 
-## Démarrage rapide (Docker Compose)
+## Version hébergée en ligne (Google Cloud Starter Tier — Gratuit)
+
+- **Application en direct** : https://offshore-2d-34357895102.europe-west2.run.app
+- **Projet GCP** : `exemplary-terminus-vm2sj` (région `europe-west2`, Starter Tier sans facturation)
+- **Authentification & Données** : Google Sign-In + Firestore Enterprise (`offshore-2d-db`, `--free-tier-limited`), règles dans `firestore.rules` et schéma dans `firebase-blueprint.json`.
+
+### Reprendre le développement sur un autre ordinateur
+```bash
+git clone https://github.com/vrbq/real_regatta.git
+cd real_regatta
+npm install && npm --prefix frontend install
+npm --prefix frontend run build
+npm start
+```
+Pour redéployer sur Cloud Run (`europe-west2`, Starter Tier) après modification :
+```bash
+npm --prefix frontend run build
+CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy offshore-2d \
+  --project=exemplary-terminus-vm2sj --source . --no-build \
+  --base-image=nodejs22 --run-upload --region=europe-west2 \
+  --allow-unauthenticated --max=1 --no-cpu-boost \
+  --labels=managed-by=antigravity --quiet
+```
+
+---
+
+## Démarrage rapide auto-hébergé (Docker Compose / VPN)
 
 ```bash
 cp .env.example .env

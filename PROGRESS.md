@@ -44,3 +44,10 @@
 - Couche de particules de vent isolée sur un `<canvas>` 2D synchronisé avec le viewport MapLibre (`requestAnimationFrame` hors état React pour 60 FPS fluides sur mobile et desktop).
 - Générateur météo synthétique synoptique (alizés, dépressions mobiles, westerlies) utilisé comme fallback transparent si Open-Meteo est hors-ligne ou rate-limited.
 - Traits de côte légers versionnés dans `backend/data/geo/coastlines.geojson` + script `backend/data/geo/fetch_coastlines.py` pour télécharger Natural Earth complet à la demande.
+- Déploiement public gratuit sur **Google Cloud Starter Tier** (sans facturation) :
+  - Projet : `exemplary-terminus-vm2sj` (`europe-west2`)
+  - Service Cloud Run : `offshore-2d` → `https://offshore-2d-34357895102.europe-west2.run.app`
+  - Base de données : Firestore Enterprise `offshore-2d-db` (`--free-tier-limited`) + `firestore.rules` (audit 5/5) + `firebase-blueprint.json`
+  - Auth : Firebase Auth (Google Sign-In) avec domaines Cloud Run autorisés.
+  - Serveur Node.js léger `server.js` + `package.json` + `.gcloudignore` servant `frontend/dist` et les endpoints météo `/api/weather/*`.
+  - Le stack Docker + FastAPI + SQLite reste également intact dans `backend/` et `docker-compose.yml` pour l'auto-hébergement VPN.
