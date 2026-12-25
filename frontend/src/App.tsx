@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
   Activity,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -20,6 +21,7 @@ import { NauticalMap } from "./components/NauticalMap";
 import { OrdersPanel } from "./components/OrdersPanel";
 import { PolarChart } from "./components/PolarChart";
 import { RaceSelectorModal } from "./components/RaceSelectorModal";
+import { SailingTutorialModal } from "./components/SailingTutorialModal";
 import { WeatherTimeline } from "./components/WeatherTimeline";
 import { WindParticleLayer } from "./components/WindParticleLayer";
 import { useFirebaseAuth } from "./hooks/useFirebaseAuth";
@@ -54,8 +56,24 @@ export const App: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<PanelTab>("helm");
   const [raceModalOpen, setRaceModalOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(() => {
+    try {
+      return localStorage.getItem("offshore2d_tuto_seen") !== "1";
+    } catch {
+      return false;
+    }
+  });
   const [pickingWaypoint, setPickingWaypoint] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lon: number } | null>(null);
+
+  const handleCloseTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    try {
+      localStorage.setItem("offshore2d_tuto_seen", "1");
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const focusCoords = useCallback(
     (lat: number, lon: number, zoom?: number) => {
@@ -293,6 +311,15 @@ export const App: React.FC = () => {
         )}
 
         <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTutorialOpen(true)}
+            title="Guide du débutant : vent, allures et voiles"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-cyan-300 shadow-lg backdrop-blur-md transition hover:border-cyan-400 hover:bg-cyan-500/15"
+          >
+            <BookOpen className="h-4 w-4" />
+            <span className="hidden sm:inline">Tuto</span>
+          </button>
           {myBoat && (
             <button
               type="button"
@@ -430,6 +457,8 @@ export const App: React.FC = () => {
         onSelect={(id) => selectRace(id)}
         onJoin={(id) => void joinRace(id)}
       />
+
+      <SailingTutorialModal open={tutorialOpen} onClose={handleCloseTutorial} />
     </div>
   );
 };
