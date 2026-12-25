@@ -7,6 +7,12 @@ interface WindParticleLayerProps {
   map: MapLibreMap | null;
   offsetHours: number;
   visible?: boolean;
+  customGridProvider?: (
+    minLat: number,
+    maxLat: number,
+    minLon: number,
+    maxLon: number
+  ) => WeatherGrid;
 }
 
 interface Particle {
@@ -55,11 +61,14 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
   map,
   offsetHours,
   visible = true,
+  customGridProvider,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gridRef = useRef<WeatherGrid | null>(null);
   const offsetRef = useRef<number>(offsetHours);
+  const providerRef = useRef(customGridProvider);
   offsetRef.current = offsetHours;
+  providerRef.current = customGridProvider;
 
   useEffect(() => {
     if (!map || !visible) return;
@@ -109,6 +118,10 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
       const maxLat = Math.min(80, bounds.getNorth() + padLat);
       const minLon = Math.max(-180, bounds.getWest() - padLon);
       const maxLon = Math.min(180, bounds.getEast() + padLon);
+      if (providerRef.current) {
+        gridRef.current = providerRef.current(minLat, maxLat, minLon, maxLon);
+        return;
+      }
       try {
         const g = await weatherApi.getGrid(minLat, maxLat, minLon, maxLon, offsetRef.current, 24, 18);
         if (!isDisposed) {
@@ -202,7 +215,7 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
     };
   }, [map, visible]);
 
-  // Refetch grid immediately when offsetHours changes without recreating RAF loop
+  // Refetch grid immediately when offsetHours or customGridProvider changes
   useEffect(() => {
     if (!map || !visible) return;
     let cancelled = false;
@@ -211,6 +224,10 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
     const maxLat = Math.min(80, bounds.getNorth() + 1);
     const minLon = Math.max(-180, bounds.getWest() - 1);
     const maxLon = Math.min(180, bounds.getEast() + 1);
+    if (customGridProvider) {
+      gridRef.current = customGridProvider(minLat, maxLat, minLon, maxLon);
+      return;
+    }
     weatherApi
       .getGrid(minLat, maxLat, minLon, maxLon, offsetHours, 24, 18)
       .then((g) => {
@@ -220,7 +237,7 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [map, offsetHours, visible]);
+  }, [map, offsetHours, visible, customGridProvider]);
 
   if (!visible) return null;
 
