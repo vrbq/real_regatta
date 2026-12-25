@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   FastForward,
   Flag,
   Pause,
@@ -18,6 +19,8 @@ interface TutorialHudBannerProps {
   stepIndex: number;
   completed: boolean;
   windZone: string;
+  simTimeMs: number;
+  elapsedMinutes: number;
   paused: boolean;
   speedMultiplier: number;
   onTogglePause: () => void;
@@ -28,10 +31,25 @@ interface TutorialHudBannerProps {
   onExit: () => void;
 }
 
+function formatSimClock(simTimeMs: number, elapsedMinutes: number): { clock: string; elapsed: string } {
+  const d = new Date(simTimeMs);
+  const day = Math.floor(elapsedMinutes / 1440) + 1;
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  const eH = Math.floor(elapsedMinutes / 60);
+  const eM = elapsedMinutes % 60;
+  return {
+    clock: `Jour ${day} • ${hh}h${mm}`,
+    elapsed: `${String(eH).padStart(2, "0")}h${String(eM).padStart(2, "0")}`,
+  };
+}
+
 export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
   stepIndex,
   completed,
   windZone,
+  simTimeMs,
+  elapsedMinutes,
   paused,
   speedMultiplier,
   onTogglePause,
@@ -43,6 +61,7 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
 }) => {
   const [minimized, setMinimized] = useState(false);
   const current = TUTORIAL_STEPS[Math.min(stepIndex, TUTORIAL_STEPS.length - 1)];
+  const { clock, elapsed } = formatSimClock(simTimeMs, elapsedMinutes);
 
   return (
     <div className="pointer-events-auto absolute right-2.5 top-[68px] z-30 w-[calc(100vw-20px)] max-w-md rounded-2xl border border-amber-400/45 bg-ocean-950/94 shadow-2xl backdrop-blur-md md:right-14 md:top-20">
@@ -56,9 +75,14 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
             <div className="truncate text-xs font-bold text-amber-300">
               {completed
                 ? "Bravo ! Arrivée à Ajaccio !"
-                : `Mission Tuto • Étape ${stepIndex + 1}/${TUTORIAL_STEPS.length}`}
+                : `Étape ${stepIndex + 1}/${TUTORIAL_STEPS.length} • Porte ${stepIndex + 1}`}
             </div>
-            <div className="truncate text-[10px] text-cyan-300">{windZone}</div>
+            <div className="flex items-center gap-2 truncate text-[10px] text-cyan-300">
+              <span className="flex items-center gap-1 font-mono font-bold text-white">
+                <Clock className="h-3 w-3 text-cyan-400" /> {clock}
+              </span>
+              <span className="text-slate-400">(+{elapsed})</span>
+            </div>
           </div>
         </div>
 
@@ -84,7 +108,13 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
 
       {!minimized && (
         <div className="space-y-2.5 p-3.5 text-xs">
-          {/* Progress dots */}
+          {/* Wind zone badge + Progress dots */}
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="truncate font-medium text-sky-300">{windZone}</span>
+            <span className="shrink-0 font-mono text-[10px] text-slate-400">
+              {paused ? "PAUSE" : `×${speedMultiplier}`}
+            </span>
+          </div>
           <div className="grid grid-cols-6 gap-1">
             {TUTORIAL_STEPS.map((s, idx) => (
               <div
@@ -105,9 +135,10 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
               <div className="flex items-start gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-emerald-200">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
                 <div>
-                  Vous maîtrisez maintenant la <strong>zone morte</strong>, les{" "}
-                  <strong>changements de voiles</strong>, le mode <strong>Vent fixe (TWA)</strong>{" "}
-                  et la stratégie <strong>vent fort vs molle</strong> !
+                  Traversée Marseille → Ajaccio terminée en <strong>{elapsed}</strong> ! Vous
+                  maîtrisez maintenant la <strong>zone morte</strong>, le{" "}
+                  <strong>changement de voiles</strong>, le mode <strong>Vent fixe (TWA)</strong> et
+                  le <strong>vent fort vs faible</strong>.
                 </div>
               </div>
               <div className="flex gap-2">
@@ -152,7 +183,7 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
                   >
                     {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
                   </button>
-                  {[120, 360].map((mult) => (
+                  {[180, 360].map((mult) => (
                     <button
                       key={mult}
                       type="button"

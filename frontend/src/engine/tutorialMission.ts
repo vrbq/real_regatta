@@ -8,6 +8,7 @@ import {
   moveGeodesic,
   normalizeAngle,
   polarSpeed,
+  sailEfficiency,
 } from "./sailing";
 
 export const TUTORIAL_RACE = {
@@ -15,32 +16,65 @@ export const TUTORIAL_RACE = {
   slug: "tuto-marseille-ajaccio",
   name: "Tuto : Marseille → Ajaccio",
   description:
-    "Votre première traversée guidée en Méditerranée avec un vent scénarisé pour apprendre les allures, les voiles et la stratégie vent fort / vent faible.",
+    "Votre première traversée guidée en Méditerranée avec 6 portes progressives et un vent scénarisé (jamais bloqué à 0 kt).",
   boat_class: "class40" as const,
   time_scale: 180,
-  start: { lat: 43.18, lon: 5.38, heading: 125 },
+  start: { lat: 43.20, lon: 5.36, heading: 122 },
   bounds: { min_lat: 41.2, max_lat: 43.8, min_lon: 4.8, max_lon: 9.4 },
   checkpoints: [
     {
-      name: "Porte 1 — Large de Toulon",
+      name: "Porte 1 — Sortie Marseille",
       type: "gate",
-      lat: 42.88,
-      lon: 6.18,
-      radius_nm: 10,
+      lat: 43.06,
+      lon: 5.76,
+      radius_nm: 8,
       line: [
-        [6.18, 42.74],
-        [6.18, 43.02],
+        [5.76, 42.93],
+        [5.76, 43.19],
       ],
     },
     {
-      name: "Porte 2 — Couloir de Mistral",
+      name: "Porte 2 — Large de Toulon",
+      type: "gate",
+      lat: 42.90,
+      lon: 6.22,
+      radius_nm: 9,
+      line: [
+        [6.22, 42.76],
+        [6.22, 43.04],
+      ],
+    },
+    {
+      name: "Porte 3 — Rotation du vent",
+      type: "gate",
+      lat: 42.72,
+      lon: 6.75,
+      radius_nm: 10,
+      line: [
+        [6.75, 42.57],
+        [6.75, 42.87],
+      ],
+    },
+    {
+      name: "Porte 4 — Couloir de Mistral",
       type: "gate",
       lat: 42.52,
-      lon: 7.35,
-      radius_nm: 12,
+      lon: 7.36,
+      radius_nm: 11,
       line: [
-        [7.35, 42.36],
-        [7.35, 42.68],
+        [7.36, 42.36],
+        [7.36, 42.68],
+      ],
+    },
+    {
+      name: "Porte 5 — Approche Corse",
+      type: "gate",
+      lat: 42.22,
+      lon: 8.00,
+      radius_nm: 11,
+      line: [
+        [8.00, 42.06],
+        [8.00, 42.38],
       ],
     },
     {
@@ -62,17 +96,14 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-function windToUV(tws: number, twd: number): [number, number] {
-  const rad = (twd * Math.PI) / 180;
-  return [-tws * Math.sin(rad), -tws * Math.cos(rad)];
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
 }
 
 /**
- * Deterministic pedagogical wind field between Marseille and Ajaccio:
- * 1. Departure Marseille (lon < 6.0): SE 130° @ 11 kt (Headwind! Teaches no-go zone & tacking)
- * 2. Mid-crossing North (lon 6.0..7.7, lat >= 42.35): NW Mistral 310° @ 24 kt (Strong reaching wind -> Gennaker!)
- * 3. Mid-crossing South (lon 6.0..7.7, lat < 42.35): Calm hole 280° @ 5.5 kt (Light wind -> Code 0, slower!)
- * 4. Approach Ajaccio (lon >= 7.7): WNW 295° @ 16 kt (Downwind broad reach -> Spi straight to finish!)
+ * Deterministic pedagogical wind field between Marseille and Ajaccio.
+ * Interpolates direction clockwise (130° -> 215° -> 305° -> 295°) and speed directly
+ * so opposing vectors NEVER cancel out to 0 kt (minimum guaranteed wind: 5.5 kt).
  */
 export function computeTutorialWindAt(lat: number, lon: number): {
   tws: number;
@@ -81,31 +112,35 @@ export function computeTutorialWindAt(lat: number, lon: number): {
   v: number;
   zone: string;
 } {
-  const wMid = smoothstep(5.75, 6.25, lon);
-  const wEnd = smoothstep(7.45, 7.95, lon);
-  const wNorth = smoothstep(42.15, 42.65, lat);
+  // Progressive clockwise wind rotation along longitude from Marseille (5.3) to Ajaccio (8.6)
+  const t1 = smoothstep(5.55, 6.35, lon); // 130° SE -> 215° SW
+  const t2 = smoothstep(6.35, 7.15, lon); // 215° SW -> 305° NW (Mistral)
+  const t3 = smoothstep(7.70, 8.35, lon); // 305° NW -> 292° WNW (Portant Ajaccio)
+  const wNorth = smoothstep(42.10, 42.65, lat); // North = strong Mistral, South = light breeze
 
-  const [uDep, vDep] = windToUV(11.5, 130); // Headwind SE
-  const [uMistral, vMistral] = windToUV(24.0, 310); // Strong NW Mistral
-  const [uCalm, vCalm] = windToUV(5.5, 280); // Calm hole South
-  const [uApp, vApp] = windToUV(16.5, 295); // Steady downwind WNW
+  let twd = lerp(130, 215, t1);
+  twd = lerp(twd, 305, t2);
+  twd = lerp(twd, 292, t3);
+  twd = normalizeAngle(twd);
 
-  const uMid = uCalm * (1 - wNorth) + uMistral * wNorth;
-  const vMid = vCalm * (1 - wNorth) + vMistral * wNorth;
+  const speedDep = 12.0;
+  const speedMid = lerp(5.8, 24.0, wNorth); // Calm 5.8 kt South vs 24 kt Mistral North
+  const speedEnd = 16.5;
 
-  const u1 = uDep * (1 - wMid) + uMid * wMid;
-  const v1 = vDep * (1 - wMid) + vMid * wMid;
+  let tws = lerp(speedDep, 11.0, t1);
+  tws = lerp(tws, speedMid, t2);
+  tws = lerp(tws, speedEnd, t3);
+  tws = Math.max(5.5, tws); // Never stalls at 0 kt!
 
-  const u = u1 * (1 - wEnd) + uApp * wEnd;
-  const v = v1 * (1 - wEnd) + vApp * wEnd;
+  const rad = (twd * Math.PI) / 180;
+  const u = -tws * Math.sin(rad);
+  const v = -tws * Math.cos(rad);
 
-  const tws = Math.hypot(u, v);
-  const twd = tws < 1e-6 ? 0 : ((Math.atan2(-u, -v) * 180) / Math.PI + 360) % 360;
-
-  let zone = "Départ Marseille (vent de face)";
-  if (wEnd > 0.5) zone = "Approche Ajaccio (vent portant)";
-  else if (wMid > 0.5 && wNorth > 0.5) zone = "Couloir de Mistral (vent fort !)";
-  else if (wMid > 0.5) zone = "Trou de vent Sud (molle)";
+  let zone = "Départ Marseille (vent de face 12 kt)";
+  if (t3 > 0.5) zone = "Approche Ajaccio (vent portant 16 kt)";
+  else if (t2 > 0.45 && wNorth > 0.5) zone = "Couloir de Mistral (vent fort 24 kt !)";
+  else if (t2 > 0.45) zone = "Zone molle au Sud (vent faible 6 kt)";
+  else if (t1 > 0.45) zone = "Large de Toulon (vent de travers 11 kt)";
 
   return {
     tws: Number(tws.toFixed(1)),
@@ -157,6 +192,7 @@ export function getTutorialWindGrid(
 
 export interface TutorialStepDef {
   id: number;
+  gateIndex: number;
   title: string;
   explanation: string;
   objective: string;
@@ -166,60 +202,67 @@ export interface TutorialStepDef {
 export const TUTORIAL_STEPS: TutorialStepDef[] = [
   {
     id: 0,
-    title: "1. Sortir de la zone morte (vent de face)",
+    gateIndex: 0,
+    title: "1. Sortir de la zone morte → Porte 1",
     explanation:
-      "Vous partez de Marseille droit vers Ajaccio (125°), mais le vent souffle de face (130°) ! Un voilier ne peut pas avancer face au vent : votre vitesse est quasi nulle.",
-    objective: "Tournez votre cap (boutons -10° / +10° ou cadran) pour ouvrir votre angle au vent (TWA ≥ 40°) et dépasser 5 nœuds.",
-    hint: "Essayez un cap vers 80° (Nord-Est) ou 175° (Sud) dans le panneau Barre.",
+      "Vous partez face au vent (130°) : impossible d'avancer tout droit ! Inclinez votre cap pour prendre le vent de biais (TWA ≥ 40°), puis tirez un bord vers la Porte 1.",
+    objective: "Ouvrez votre cap (ex : ~85° puis ~175° ou ~105° dès que le vent tourne) et franchissez la Porte 1.",
+    hint: "Utilisez -10° / +10° ou la roue du compas, et cliquez sur +30m ou ×360 pour accélérer.",
   },
   {
     id: 1,
-    title: "2. Changer de voile & comprendre la pénalité",
+    gateIndex: 1,
+    title: "2. Voiles & confirmation → Porte 2",
     explanation:
-      "Chaque voile correspond à un angle et une force de vent (Jib/Light Jib au près, Code 0 en vent faible, Gennaker au travers, Spi au portant). Changer de voile coûte -30 % de vitesse pendant 5 min simulées.",
-    objective: "Cliquez sur une voile (ex : Jib ou Light Jib) dans le panneau Barre pour tester le changement manuel, puis vous pourrez repasser en AUTO.",
-    hint: "En bas du compas, appuyez sur l'un des 5 boutons de voile (Jib, L.Jib, Code 0, Genn., Spi).",
+      "Le vent passe de travers (11 kt). Dans le panneau Barre, cliquez sur une voile (ex : Code 0 ou Light Jib) pour comparer le gain/perte de vitesse et la pénalité (-30 %) AVANT de confirmer.",
+    objective: "Testez un changement de voile (avec aperçu + confirmation), puis franchissez la Porte 2.",
+    hint: "Cliquez sur « Code 0 » pour voir son impact sur la vitesse avant de valider, puis repassez en AUTO si vous voulez.",
   },
   {
     id: 2,
-    title: "3. Passer en mode Vent fixe (TWA)",
+    gateIndex: 2,
+    title: "3. Mode Vent fixe (TWA) → Porte 3",
     explanation:
-      "En mode Cap fixe (HDG), vous gardez une direction fixe. En mode Vent fixe (TWA), le bateau suit automatiquement les rotations du vent sans jamais retomber dans la zone morte.",
-    objective: "Activez le mode « VENT FIXE (TWA) » en haut du compas (ou cliquez sur « VMG Près » dans l'onglet Polaire).",
-    hint: "Cliquez sur le bouton jaune « VENT FIXE (TWA) » juste au-dessus du compas.",
+      "Le vent tourne vers le Nord-Ouest ! En mode Vent fixe (TWA), vous choisissez un angle par rapport au vent (ex : -90° = travers) : si le vent tourne, le bateau suit tout seul.",
+    objective: "Activez « VENT FIXE (TWA) », choisissez un angle (ex : Travers ou Portant) et franchissez la Porte 3.",
+    hint: "En mode TWA, utilisez les boutons d'allures (Près / Travers / Portant) ou ajustez l'angle au vent.",
   },
   {
     id: 3,
-    title: "4. Profiter du vent fort (Couloir de Mistral)",
+    gateIndex: 3,
+    title: "4. Vent fort vs Vent faible → Porte 4",
     explanation:
-      "Regardez la carte : au Nord-Est, les particules vertes/jaunes montrent un fort Mistral (24 kt), alors qu'au Sud le vent est très faible (bleu, 5 kt). Mieux vaut faire un léger détour par le vent fort que de rester bloqué dans une molle !",
-    objective: "Franchissez la Porte 1 (jaune) ou entrez dans le couloir de Mistral (vent ≥ 16 kt) en visant l'Est-Sud-Est (cap ~105°–120°).",
-    hint: "Vous pouvez cliquer sur « +30 min » ou accélérer la vitesse (×360) pour voir votre bateau fendre le Mistral avec le Gennaker !",
+      "Regardez les particules : au Nord, le Mistral souffle fort (24 kt, vert/jaune → Gennaker à 18+ kt). Au Sud, une molle (6 kt, bleu → beaucoup plus lent).",
+    objective: "Restez dans la veine de vent fort au Nord (Gennaker) et franchissez la Porte 4.",
+    hint: "Mieux vaut rester dans les particules vertes/jaunes que couper par le bleu au Sud !",
   },
   {
     id: 4,
-    title: "5. Vent fort vs Vent faible : filer vers la Corse",
+    gateIndex: 4,
+    title: "5. Approche Corse sous Spi → Porte 5",
     explanation:
-      "Dans le Mistral fort au travers, le Gennaker vous propulse à plus de 16 nœuds ! Si vous dérivez au Sud dans la molle (< 10 kt), la vitesse chute et le Code 0 prend le relais.",
-    objective: "Restez dans la veine de vent portant et franchissez la Porte 2 (Large de la Corse).",
-    hint: "Gardez le cap vers la 2e ligne jaune (cap ~110°–120°). La ligne orange pointillée vous montre votre trajectoire prévue sur 24h.",
+      "Le vent passe trois-quarts arrière (16 kt) : le Spinnaker (Spi) devient la voile reine pour filer vers la Corse !",
+    objective: "Visez la Porte 5 au large de la Corse (cap ~115°–125°) et franchissez-la.",
+    hint: "Observez la ligne orange pointillée (projection 12h) pour viser pile le milieu de la porte.",
   },
   {
     id: 5,
-    title: "6. Vent portant sous Spi jusqu'à Ajaccio !",
+    gateIndex: 5,
+    title: "6. Sprint final → Arrivée Ajaccio !",
     explanation:
-      "En approchant de la Corse, le vent passe derrière vous (vent portant 16 kt) : le Spinnaker (Spi) se gonfle pour le sprint final !",
-    objective: "Visez la ligne d'arrivée verte devant Ajaccio et franchissez-la pour terminer la traversée !",
-    hint: "Ajustez votre cap vers ~120°–130° pour couper la ligne verte d'Ajaccio.",
+      "Dernière ligne droite vers la Baie d'Ajaccio sous Spi ! Gardez un bon angle portant pour ne pas ralentir pile vent arrière (180°).",
+    objective: "Franchissez la ligne d'arrivée verte devant Ajaccio pour terminer le tutoriel !",
+    hint: "Coupez la ligne verte (cap ~125°) — bravo, vous savez naviguer !",
   },
 ];
 
-export function createInitialTutorialBoat(): Boat {
+export function createInitialTutorialBoat(simStartMs: number): Boat {
   const { lat, lon, heading } = TUTORIAL_RACE.start;
   const wind = computeTutorialWindAt(lat, lon);
   const signedTwa = computeSignedTwa(heading, wind.twd);
   const absTwa = Math.abs(signedTwa);
-  const bsp = polarSpeed(TUTORIAL_RACE.boat_class, absTwa, wind.tws);
+  const sail = bestSailFor(absTwa, wind.tws);
+  const bsp = polarSpeed(TUTORIAL_RACE.boat_class, absTwa, wind.tws) * sailEfficiency(sail, absTwa, wind.tws);
   return {
     id: 999,
     user_id: 1,
@@ -232,7 +275,7 @@ export function createInitialTutorialBoat(): Boat {
     mode: "HDG",
     target_value: heading,
     sail_mode: "AUTO",
-    current_sail: bestSailFor(absTwa, wind.tws),
+    current_sail: sail,
     sail_penalty_until: null,
     speed: Number(bsp.toFixed(2)),
     tws: wind.tws,
@@ -241,13 +284,13 @@ export function createInitialTutorialBoat(): Boat {
     is_grounded: false,
     next_checkpoint_idx: 0,
     dtf_nm: computeDtfNm(lat, lon, TUTORIAL_RACE.checkpoints, 0),
-    last_update: new Date().toISOString(),
+    last_update: new Date(simStartMs).toISOString(),
     finish_time: null,
     rank: 1,
   };
 }
 
-export function stepTutorialBoat(boat: Boat, dtSimSeconds: number): Boat {
+export function stepTutorialBoat(boat: Boat, dtSimSeconds: number, simTimeMs: number): Boat {
   if (boat.finish_time) return boat;
 
   const wind = computeTutorialWindAt(boat.lat, boat.lon);
@@ -258,7 +301,6 @@ export function stepTutorialBoat(boat: Boat, dtSimSeconds: number): Boat {
   const signedTwa = computeSignedTwa(heading, wind.twd);
   const absTwa = Math.abs(signedTwa);
 
-  const nowMs = Date.now();
   const sail =
     boat.sail_mode === "AUTO" ? bestSailFor(absTwa, wind.tws) : boat.current_sail;
 
@@ -266,12 +308,14 @@ export function stepTutorialBoat(boat: Boat, dtSimSeconds: number): Boat {
     ? new Date(boat.sail_penalty_until).getTime()
     : 0;
   if (sail !== boat.current_sail) {
-    // 15 real seconds in tutorial so player clearly sees the -30% penalty without waiting forever
-    penaltyUntilMs = nowMs + 15_000;
+    // 5 simulated minutes penalty
+    penaltyUntilMs = simTimeMs + 300_000;
   }
 
-  let speed = polarSpeed(TUTORIAL_RACE.boat_class, absTwa, wind.tws);
-  if (penaltyUntilMs > nowMs) {
+  let speed =
+    polarSpeed(TUTORIAL_RACE.boat_class, absTwa, wind.tws) *
+    sailEfficiency(sail, absTwa, wind.tws);
+  if (penaltyUntilMs > simTimeMs) {
     speed *= 0.7;
   }
 
@@ -289,7 +333,7 @@ export function stepTutorialBoat(boat: Boat, dtSimSeconds: number): Boat {
     if (distanceNm(nextLat, nextLon, cp.lat, cp.lon) <= cp.radius_nm) {
       nextIdx += 1;
       if (nextIdx >= TUTORIAL_RACE.checkpoints.length) {
-        finishTime = new Date().toISOString();
+        finishTime = new Date(simTimeMs).toISOString();
       }
     }
   }
@@ -303,11 +347,11 @@ export function stepTutorialBoat(boat: Boat, dtSimSeconds: number): Boat {
     tws: wind.tws,
     twd: wind.twd,
     current_sail: sail,
-    sail_penalty_until: penaltyUntilMs > nowMs ? new Date(penaltyUntilMs).toISOString() : null,
+    sail_penalty_until: penaltyUntilMs > simTimeMs ? new Date(penaltyUntilMs).toISOString() : null,
     speed: Number(speed.toFixed(2)),
     next_checkpoint_idx: nextIdx,
     dtf_nm: computeDtfNm(nextLat, nextLon, TUTORIAL_RACE.checkpoints, nextIdx),
-    last_update: new Date().toISOString(),
+    last_update: new Date(simTimeMs).toISOString(),
     finish_time: finishTime,
   };
 }

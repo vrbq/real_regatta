@@ -235,7 +235,11 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <CompassControl boat={displayBoat} onUpdateControl={activeUpdateControl} />
+          <CompassControl
+            boat={displayBoat}
+            boatClass={displayRace.boat_class}
+            onUpdateControl={activeUpdateControl}
+          />
         </div>
       );
     }
@@ -309,6 +313,8 @@ export const App: React.FC = () => {
           stepIndex={tutorial.stepIndex}
           completed={tutorial.completed}
           windZone={tutorial.windZone}
+          simTimeMs={tutorial.simTimeMs}
+          elapsedMinutes={tutorial.elapsedMinutes}
           paused={tutorial.paused}
           speedMultiplier={tutorial.speedMultiplier}
           onTogglePause={tutorial.togglePause}

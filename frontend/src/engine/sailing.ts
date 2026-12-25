@@ -290,6 +290,74 @@ export function bestSailFor(absTwa: number, tws: number): Boat["current_sail"] {
   return "SPI";
 }
 
+export interface SailInfo {
+  id: Boat["current_sail"];
+  shortLabel: string;
+  name: string;
+  idealAngle: string;
+  idealWind: string;
+  situation: string;
+}
+
+export const SAIL_INFO: Record<Boat["current_sail"], SailInfo> = {
+  JIB: {
+    id: "JIB",
+    shortLabel: "Jib",
+    name: "Foc (Jib)",
+    idealAngle: "35°–65° (Près)",
+    idealWind: "Vent moyen à fort (> 12 kt)",
+    situation: "Remonter face au vent quand la brise est soutenue ou forte.",
+  },
+  LIGHT_JIB: {
+    id: "LIGHT_JIB",
+    shortLabel: "L.Jib",
+    name: "Foc léger",
+    idealAngle: "35°–65° (Près)",
+    idealWind: "Vent faible (< 12 kt)",
+    situation: "Remonter au près dans le petit temps sans perdre de vitesse.",
+  },
+  CODE_0: {
+    id: "CODE_0",
+    shortLabel: "Code 0",
+    name: "Code 0",
+    idealAngle: "65°–105° (Travers)",
+    idealWind: "Vent faible (< 14 kt)",
+    situation: "Grande voile plate pour accélérer quand le vent est faible de côté.",
+  },
+  GENNAKER: {
+    id: "GENNAKER",
+    shortLabel: "Genn.",
+    name: "Gennaker",
+    idealAngle: "70°–140° (Travers / Largue)",
+    idealWind: "Vent moyen à fort (14–26 kt)",
+    situation: "Voile rapide de travers/largue : pointes de vitesse dans le vent soutenu.",
+  },
+  SPI: {
+    id: "SPI",
+    shortLabel: "Spi",
+    name: "Spinnaker (Spi)",
+    idealAngle: "110°–180° (Portant)",
+    idealWind: "Vent arrière / portant",
+    situation: "Grand ballon gonflé devant le bateau pour filer vent dans le dos.",
+  },
+};
+
+export function sailEfficiency(sail: Boat["current_sail"], absTwa: number, tws: number): number {
+  const optimal = bestSailFor(absTwa, tws);
+  if (sail === optimal) return 1.0;
+  const ranges: Record<Boat["current_sail"], [number, number]> = {
+    JIB: [28, 115],
+    LIGHT_JIB: [28, 105],
+    CODE_0: [50, 125],
+    GENNAKER: [65, 155],
+    SPI: [100, 180],
+  };
+  const [lo, hi] = ranges[sail] ?? [30, 180];
+  if (absTwa >= lo && absTwa <= hi) return 0.91;
+  const dist = Math.min(Math.abs(absTwa - lo), Math.abs(absTwa - hi));
+  return Math.max(0.62, 0.91 - dist * 0.006);
+}
+
 const R_EARTH_NM = 3440.065;
 
 export function moveGeodesic(lat: number, lon: number, headingDeg: number, distNm: number): [number, number] {
