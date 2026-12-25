@@ -290,6 +290,7 @@ export const App: React.FC = () => {
       <div className="absolute inset-0">
         <NauticalMap
           checkpoints={displayRace.checkpoints}
+          nextCheckpointIdx={displayBoat?.next_checkpoint_idx ?? 0}
           fleet={displayFleet}
           myBoatId={displayBoat?.id ?? null}
           myTrack={displayTrack}
@@ -315,6 +316,7 @@ export const App: React.FC = () => {
           windZone={tutorial.windZone}
           simTimeMs={tutorial.simTimeMs}
           elapsedMinutes={tutorial.elapsedMinutes}
+          scoreboard={tutorial.scoreboard}
           paused={tutorial.paused}
           speedMultiplier={tutorial.speedMultiplier}
           onTogglePause={tutorial.togglePause}

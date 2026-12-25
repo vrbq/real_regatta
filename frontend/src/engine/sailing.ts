@@ -304,41 +304,46 @@ export const SAIL_INFO: Record<Boat["current_sail"], SailInfo> = {
     id: "JIB",
     shortLabel: "Jib",
     name: "Foc (Jib)",
-    idealAngle: "35°–65° (Près)",
+    idealAngle: "Vent de face (35°–65°)",
     idealWind: "Vent moyen à fort (> 12 kt)",
-    situation: "Remonter face au vent quand la brise est soutenue ou forte.",
+    situation:
+      "Petite voile solide à l'avant : quand le vent souffle fort de face, elle encaisse sans freiner votre voilier.",
   },
   LIGHT_JIB: {
     id: "LIGHT_JIB",
     shortLabel: "L.Jib",
     name: "Foc léger",
-    idealAngle: "35°–65° (Près)",
+    idealAngle: "Vent de face (35°–65°)",
     idealWind: "Vent faible (< 12 kt)",
-    situation: "Remonter au près dans le petit temps sans perdre de vitesse.",
+    situation:
+      "Même forme que le Foc mais en tissu très léger : indispensable pour continuer d'avancer face au vent quand il y a peu d'air.",
   },
   CODE_0: {
     id: "CODE_0",
     shortLabel: "Code 0",
     name: "Code 0",
-    idealAngle: "65°–105° (Travers)",
+    idealAngle: "Vent de côté (65°–105°)",
     idealWind: "Vent faible (< 14 kt)",
-    situation: "Grande voile plate pour accélérer quand le vent est faible de côté.",
+    situation:
+      "Grande voile plate qui capte le moindre souffle sur le côté : votre meilleur allié pour sortir des zones calmes.",
   },
   GENNAKER: {
     id: "GENNAKER",
     shortLabel: "Genn.",
     name: "Gennaker",
-    idealAngle: "70°–140° (Travers / Largue)",
+    idealAngle: "Vent de côté / 3/4 arrière (70°–140°)",
     idealWind: "Vent moyen à fort (14–26 kt)",
-    situation: "Voile rapide de travers/largue : pointes de vitesse dans le vent soutenu.",
+    situation:
+      "Grande voile puissante quand le vent vient du côté : elle fait glisser votre voilier rapidement sur les longs bords.",
   },
   SPI: {
     id: "SPI",
     shortLabel: "Spi",
     name: "Spinnaker (Spi)",
-    idealAngle: "110°–180° (Portant)",
+    idealAngle: "Vent dans le dos (110°–180°)",
     idealWind: "Vent arrière / portant",
-    situation: "Grand ballon gonflé devant le bateau pour filer vent dans le dos.",
+    situation:
+      "Grand ballon qui se gonfle devant le bateau comme un parachute : idéal quand le vent vous pousse par derrière.",
   },
 };
 

@@ -9,6 +9,7 @@ interface NauticalMapProps {
   center?: [number, number];
   zoom?: number;
   checkpoints: Checkpoint[];
+  nextCheckpointIdx?: number;
   fleet: Boat[];
   myBoatId: number | null;
   myTrack: TrackPoint[];
@@ -165,10 +166,39 @@ function createBoatArrowImage(color: string, stroke: string): HTMLCanvasElement 
   return c;
 }
 
+function createGateBadgeImage(
+  label: string,
+  bg: string,
+  border: string,
+  textColor: string,
+  size = 44
+): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d")!;
+  const r = size / 2 - 4;
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, r, 0, Math.PI * 2);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = border;
+  ctx.stroke();
+
+  ctx.fillStyle = textColor;
+  ctx.font = `bold ${label.length > 2 ? 13 : 16}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, size / 2, size / 2 + 1);
+  return c;
+}
+
 export const NauticalMap: React.FC<NauticalMapProps> = ({
   center = [-4.5, 48.5],
   zoom = 6,
   checkpoints,
+  nextCheckpointIdx = 0,
   fleet,
   myBoatId,
   myTrack,
@@ -206,6 +236,25 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       map.addImage("boat-me", meCanvas.getContext("2d")!.getImageData(0, 0, 40, 40));
       map.addImage("boat-other", otherCanvas.getContext("2d")!.getImageData(0, 0, 40, 40));
 
+      // Pre-register numbered gate badges (1..10) for next1 (gold), next2 (cyan), future (slate), passed (check), finish (flag)
+      const states: { key: string; bg: string; border: string; text: string }[] = [
+        { key: "next1", bg: "#fbbf24", border: "#ffffff", text: "#050d1a" },
+        { key: "next2", bg: "#0ea5e9", border: "#e0f2fe", text: "#ffffff" },
+        { key: "future", bg: "#1e293b", border: "#64748b", text: "#cbd5e1" },
+      ];
+      for (let n = 1; n <= 10; n++) {
+        for (const st of states) {
+          const cv = createGateBadgeImage(String(n), st.bg, st.border, st.text);
+          map.addImage(`gate-${st.key}-${n}`, cv.getContext("2d")!.getImageData(0, 0, 44, 44));
+        }
+      }
+      const passedCv = createGateBadgeImage("✓", "#064e3b", "#34d399", "#6ee7b7");
+      map.addImage("gate-passed", passedCv.getContext("2d")!.getImageData(0, 0, 44, 44));
+      const finNextCv = createGateBadgeImage("🏁", "#10b981", "#ffffff", "#050d1a", 48);
+      map.addImage("gate-finish-active", finNextCv.getContext("2d")!.getImageData(0, 0, 48, 48));
+      const finCv = createGateBadgeImage("🏁", "#065f46", "#34d399", "#ffffff", 44);
+      map.addImage("gate-finish", finCv.getContext("2d")!.getImageData(0, 0, 44, 44));
+
       map.addSource("course-gates", { type: "geojson", data: EMPTY_FC });
       map.addSource("course-marks", { type: "geojson", data: EMPTY_FC });
       map.addSource("my-track", { type: "geojson", data: EMPTY_FC });
@@ -218,21 +267,49 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
         type: "line",
         source: "course-gates",
         paint: {
-          "line-color": ["case", ["==", ["get", "type"], "finish"], "#34d399", "#fbbf24"],
-          "line-width": 3,
+          "line-color": [
+            "match",
+            ["get", "role"],
+            "finish",
+            "#34d399",
+            "next1",
+            "#fbbf24",
+            "next2",
+            "#38bdf8",
+            "passed",
+            "#334155",
+            "#64748b",
+          ],
+          "line-width": [
+            "match",
+            ["get", "role"],
+            "next1",
+            4,
+            "finish",
+            4,
+            "next2",
+            3,
+            2,
+          ],
+          "line-opacity": [
+            "match",
+            ["get", "role"],
+            "passed",
+            0.35,
+            0.95,
+          ],
           "line-dasharray": [2, 1.5],
         },
       });
 
       map.addLayer({
         id: "course-marks-layer",
-        type: "circle",
+        type: "symbol",
         source: "course-marks",
-        paint: {
-          "circle-radius": 5,
-          "circle-color": ["case", ["==", ["get", "type"], "finish"], "#34d399", "#fbbf24"],
-          "circle-stroke-color": "#050d1a",
-          "circle-stroke-width": 1.5,
+        layout: {
+          "icon-image": ["get", "icon"],
+          "icon-size": 0.72,
+          "icon-allow-overlap": true,
         },
       });
 
@@ -318,16 +395,40 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
     if (gatesSrc && marksSrc) {
       const gateFeatures: GeoJSON.Feature[] = [];
       const markFeatures: GeoJSON.Feature[] = [];
-      checkpoints.forEach((cp) => {
+      checkpoints.forEach((cp, idx) => {
+        const isLast = idx === checkpoints.length - 1 || cp.type === "finish";
+        const isPassed = idx < nextCheckpointIdx;
+        const isNext1 = idx === nextCheckpointIdx;
+        const isNext2 = idx === nextCheckpointIdx + 1;
+
+        const role = isPassed
+          ? "passed"
+          : isLast
+            ? "finish"
+            : isNext1
+              ? "next1"
+              : isNext2
+                ? "next2"
+                : "future";
+
+        const num = Math.min(10, idx + 1);
+        const icon = isPassed
+          ? "gate-passed"
+          : isLast
+            ? isNext1
+              ? "gate-finish-active"
+              : "gate-finish"
+            : `gate-${role}-${num}`;
+
         markFeatures.push({
           type: "Feature",
-          properties: { name: cp.name, type: cp.type },
+          properties: { name: cp.name, type: cp.type, role, icon },
           geometry: { type: "Point", coordinates: [cp.lon, cp.lat] },
         });
         if (cp.line && cp.line.length === 2) {
           gateFeatures.push({
             type: "Feature",
-            properties: { name: cp.name, type: cp.type },
+            properties: { name: cp.name, type: cp.type, role },
             geometry: { type: "LineString", coordinates: cp.line },
           });
         }
@@ -388,7 +489,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       }));
       fleetSrc.setData({ type: "FeatureCollection", features: boatFeatures });
     }
-  }, [checkpoints, fleet, myBoatId, myTrack, projection, orders]);
+  }, [checkpoints, nextCheckpointIdx, fleet, myBoatId, myTrack, projection, orders]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 };

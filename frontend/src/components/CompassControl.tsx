@@ -30,6 +30,8 @@ export const CompassControl: React.FC<CompassControlProps> = ({
   onUpdateControl,
 }) => {
   const [localVal, setLocalVal] = useState<number>(boat.target_value);
+  const [customTwa, setCustomTwa] = useState<string>(String(Math.round(boat.target_value)));
+  const [showSailGuide, setShowSailGuide] = useState<boolean>(false);
   const [busy, setBusy] = useState(false);
   const [pendingSail, setPendingSail] = useState<Boat["current_sail"] | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -38,6 +40,7 @@ export const CompassControl: React.FC<CompassControlProps> = ({
   useEffect(() => {
     if (!draggingRef.current) {
       setLocalVal(boat.target_value);
+      setCustomTwa(String(Math.round(boat.target_value)));
     }
   }, [boat.target_value, boat.mode]);
 
@@ -276,6 +279,36 @@ export const CompassControl: React.FC<CompassControlProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Custom TWA degree input */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const parsed = Number(customTwa);
+              if (!Number.isNaN(parsed)) {
+                void commitValue("TWA", parsed);
+              }
+            }}
+            className="flex items-center gap-1.5 pt-1"
+          >
+            <label className="text-[10px] font-medium text-slate-400 shrink-0">
+              Angle personnalisé (-180° à +180°) :
+            </label>
+            <input
+              type="number"
+              min={-180}
+              max={180}
+              value={customTwa}
+              onChange={(e) => setCustomTwa(e.target.value)}
+              className="min-h-[36px] w-20 rounded-lg border border-slate-700 bg-ocean-950 px-2 text-center font-mono text-xs font-bold text-white"
+            />
+            <button
+              type="submit"
+              className="min-h-[36px] rounded-lg bg-amber-400 px-3 text-xs font-bold text-ocean-950 hover:bg-amber-300"
+            >
+              OK
+            </button>
+          </form>
         </div>
       )}
 
@@ -319,13 +352,42 @@ export const CompassControl: React.FC<CompassControlProps> = ({
           </button>
         </div>
 
-        {/* Active sail situation explanation */}
+        {/* Active sail situation explanation + toggle all sails guide */}
         <div className="rounded-lg bg-ocean-950/75 px-2.5 py-1.5 text-[11px] text-slate-300">
-          <span className="font-semibold text-cyan-300">
-            {activeSailInfo.idealAngle} • {activeSailInfo.idealWind}
-          </span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-cyan-300">
+              {activeSailInfo.idealAngle} • {activeSailInfo.idealWind}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowSailGuide((v) => !v)}
+              className="shrink-0 text-[10px] font-semibold text-amber-300 hover:underline"
+            >
+              {showSailGuide ? "Masquer le guide" : "Voir toutes les voiles"}
+            </button>
+          </div>
           <div className="text-[10px] text-slate-400">{activeSailInfo.situation}</div>
         </div>
+
+        {showSailGuide && (
+          <div className="space-y-1.5 rounded-xl border border-slate-700/80 bg-ocean-950/95 p-2.5 text-[10px]">
+            <div className="font-bold text-amber-300">
+              Quand utiliser chaque voile ? (grand voilier hauturier)
+            </div>
+            {SAIL_ORDER.map((id) => {
+              const s = SAIL_INFO[id];
+              return (
+                <div key={id} className="rounded-lg bg-ocean-900/70 p-2">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-white">{s.name}</span>
+                    <span className="text-cyan-300">{s.idealAngle} • {s.idealWind}</span>
+                  </div>
+                  <div className="mt-0.5 text-slate-300">{s.situation}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {penaltyActive && (
           <div className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-300">

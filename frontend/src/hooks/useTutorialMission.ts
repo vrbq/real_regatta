@@ -12,13 +12,17 @@ import {
   computeTutorialWindAt,
   createInitialTutorialBoat,
   getTutorialWindGrid,
+  loadTutorialPlayerScores,
+  saveTutorialPlayerScore,
   stepTutorialBoat,
+  TUTORIAL_BENCHMARKS,
   TUTORIAL_RACE,
   TUTORIAL_STEPS,
+  type TutorialScoreEntry,
 } from "../engine/tutorialMission";
 import type { Boat, PolarData, ProjectionPoint, TrackPoint } from "../types";
 
-// Fixed tutorial start timestamp: Day 1 at 08:00 UTC so the simulated clock is crisp and readable
+// Fixed tutorial start timestamp: Day 1 at 08:00 UTC
 const SIM_START_MS = Date.UTC(2026, 5, 1, 8, 0, 0);
 
 export function useTutorialMission(active: boolean) {
@@ -43,16 +47,31 @@ export function useTutorialMission(active: boolean) {
     ];
   });
   const [paused, setPaused] = useState(false);
-  const [speedMultiplier, setSpeedMultiplier] = useState(180);
+  const [speedMultiplier, setSpeedMultiplier] = useState(90);
   const [manualSkipFloor, setManualSkipFloor] = useState(0);
+  const [playerScores, setPlayerScores] = useState<TutorialScoreEntry[]>(() =>
+    loadTutorialPlayerScores()
+  );
+  const scoreSavedRef = useRef(false);
 
-  // Step index strictly follows the crossed gate index (1 gate per step!)
   const stepIndex = Math.min(
     TUTORIAL_STEPS.length - 1,
     Math.max(boat.next_checkpoint_idx, manualSkipFloor)
   );
 
+  const elapsedMinutes = Math.max(0, Math.floor((simTimeMs - SIM_START_MS) / 60_000));
+
+  // Save score once upon crossing the Ajaccio finish line
+  useEffect(() => {
+    if (boat.finish_time && !scoreSavedRef.current) {
+      scoreSavedRef.current = true;
+      const updated = saveTutorialPlayerScore(elapsedMinutes);
+      setPlayerScores(updated);
+    }
+  }, [boat.finish_time, elapsedMinutes]);
+
   const resetMission = useCallback(() => {
+    scoreSavedRef.current = false;
     setSimTimeMs(SIM_START_MS);
     simTimeRef.current = SIM_START_MS;
     const fresh = createInitialTutorialBoat(SIM_START_MS);
@@ -70,26 +89,28 @@ export function useTutorialMission(active: boolean) {
       },
     ]);
     setPaused(false);
-    setSpeedMultiplier(180);
+    setSpeedMultiplier(90);
     setManualSkipFloor(0);
   }, []);
 
-  // Advance simulated clock & boat every 1s in real time when active & not paused
+  // Smooth 5 FPS (200ms) simulation updates so boat glides visibly across every gate & finish line
   useEffect(() => {
     if (!active || paused) return;
+    const tickMs = 200;
     const id = window.setInterval(() => {
       setBoat((prev) => {
         if (prev.finish_time) return prev;
-        const nextSimMs = simTimeRef.current + speedMultiplier * 1000;
+        const dtSimSec = speedMultiplier * (tickMs / 1000);
+        const nextSimMs = simTimeRef.current + dtSimSec * 1000;
         simTimeRef.current = nextSimMs;
         setSimTimeMs(nextSimMs);
 
-        const next = stepTutorialBoat(prev, speedMultiplier, nextSimMs);
+        const next = stepTutorialBoat(prev, dtSimSec, nextSimMs);
         setTrack((tp) => {
           const last = tp[tp.length - 1];
-          if (!last || Math.hypot(next.lat - last.lat, next.lon - last.lon) > 0.012) {
+          if (!last || Math.hypot(next.lat - last.lat, next.lon - last.lon) > 0.01) {
             return [
-              ...tp.slice(-240),
+              ...tp.slice(-260),
               {
                 id: tp.length + 1,
                 timestamp: next.last_update,
@@ -106,7 +127,7 @@ export function useTutorialMission(active: boolean) {
         });
         return next;
       });
-    }, 1000);
+    }, tickMs);
     return () => window.clearInterval(id);
   }, [active, paused, speedMultiplier]);
 
@@ -167,9 +188,9 @@ export function useTutorialMission(active: boolean) {
       let cur = prev;
       let curMs = simTimeRef.current;
       const added: TrackPoint[] = [];
-      for (let i = 0; i < 6; i++) {
-        curMs += 300_000; // 6 x 5 min = 30 min simulated
-        cur = stepTutorialBoat(cur, 300, curMs);
+      for (let i = 0; i < 15; i++) {
+        curMs += 120_000; // 15 x 2 min = 30 min simulated (fine steps so line crossing never overshoots)
+        cur = stepTutorialBoat(cur, 120, curMs);
         added.push({
           id: curMs + i,
           timestamp: cur.last_update,
@@ -184,7 +205,7 @@ export function useTutorialMission(active: boolean) {
       }
       simTimeRef.current = curMs;
       setSimTimeMs(curMs);
-      setTrack((tp) => [...tp.slice(-240), ...added]);
+      setTrack((tp) => [...tp.slice(-260), ...added]);
       return cur;
     });
   }, []);
@@ -232,7 +253,17 @@ export function useTutorialMission(active: boolean) {
       });
     }
     return pts;
-  }, [active, simTimeMs, boat.lat, boat.lon, boat.mode, boat.target_value, boat.current_sail, boat.speed, boat.heading]);
+  }, [
+    active,
+    simTimeMs,
+    boat.lat,
+    boat.lon,
+    boat.mode,
+    boat.target_value,
+    boat.current_sail,
+    boat.speed,
+    boat.heading,
+  ]);
 
   const polar: PolarData = useMemo(
     () => computePolarData(TUTORIAL_RACE.boat_class, boat.tws, boat.twa, boat.speed),
@@ -244,7 +275,9 @@ export function useTutorialMission(active: boolean) {
     [boat.lat, boat.lon]
   );
 
-  const elapsedMinutes = Math.max(0, Math.floor((simTimeMs - SIM_START_MS) / 60_000));
+  const scoreboard: TutorialScoreEntry[] = useMemo(() => {
+    return [...TUTORIAL_BENCHMARKS, ...playerScores].sort((a, b) => a.minutes - b.minutes);
+  }, [playerScores]);
 
   const gridProvider = useCallback(
     (minLat: number, maxLat: number, minLon: number, maxLon: number) =>
@@ -262,6 +295,7 @@ export function useTutorialMission(active: boolean) {
     windZone,
     simTimeMs,
     elapsedMinutes,
+    scoreboard,
     paused,
     speedMultiplier,
     togglePause: () => setPaused((p) => !p),

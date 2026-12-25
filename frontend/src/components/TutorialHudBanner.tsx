@@ -11,9 +11,10 @@ import {
   RotateCcw,
   SkipForward,
   Sparkles,
+  Trophy,
   X,
 } from "lucide-react";
-import { TUTORIAL_STEPS } from "../engine/tutorialMission";
+import { TUTORIAL_STEPS, type TutorialScoreEntry } from "../engine/tutorialMission";
 
 interface TutorialHudBannerProps {
   stepIndex: number;
@@ -21,6 +22,7 @@ interface TutorialHudBannerProps {
   windZone: string;
   simTimeMs: number;
   elapsedMinutes: number;
+  scoreboard: TutorialScoreEntry[];
   paused: boolean;
   speedMultiplier: number;
   onTogglePause: () => void;
@@ -31,16 +33,21 @@ interface TutorialHudBannerProps {
   onExit: () => void;
 }
 
+function formatDuration(totalMin: number): string {
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return `${String(h).padStart(2, "0")}h${String(m).padStart(2, "0")}`;
+}
+
 function formatSimClock(simTimeMs: number, elapsedMinutes: number): { clock: string; elapsed: string } {
   const d = new Date(simTimeMs);
-  const day = Math.floor(elapsedMinutes / 1440) + 1;
+  // Start is Day 1 at 08:00 (480 min into day 1)
+  const day = Math.floor((8 * 60 + elapsedMinutes) / 1440) + 1;
   const hh = String(d.getUTCHours()).padStart(2, "0");
   const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  const eH = Math.floor(elapsedMinutes / 60);
-  const eM = elapsedMinutes % 60;
   return {
     clock: `Jour ${day} • ${hh}h${mm}`,
-    elapsed: `${String(eH).padStart(2, "0")}h${String(eM).padStart(2, "0")}`,
+    elapsed: formatDuration(elapsedMinutes),
   };
 }
 
@@ -50,6 +57,7 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
   windZone,
   simTimeMs,
   elapsedMinutes,
+  scoreboard,
   paused,
   speedMultiplier,
   onTogglePause,
@@ -60,8 +68,16 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
   onExit,
 }) => {
   const [minimized, setMinimized] = useState(false);
+  const [showScores, setShowScores] = useState(false);
   const current = TUTORIAL_STEPS[Math.min(stepIndex, TUTORIAL_STEPS.length - 1)];
   const { clock, elapsed } = formatSimClock(simTimeMs, elapsedMinutes);
+
+  const verdict =
+    elapsedMinutes <= 13 * 60 + 30
+      ? "Exceptionnel ! Vous avez parfaitement exploité le Mistral."
+      : elapsedMinutes <= 15 * 60 + 30
+        ? "Très belle traversée, proche d'une navigation de skipper confirmé (~15h00)."
+        : "Bravo pour cette première traversée ! En montant bien chercher le Mistral à la Porte 4, on descend autour de 13h–15h.";
 
   return (
     <div className="pointer-events-auto absolute right-2.5 top-[68px] z-30 w-[calc(100vw-20px)] max-w-md rounded-2xl border border-amber-400/45 bg-ocean-950/94 shadow-2xl backdrop-blur-md md:right-14 md:top-20">
@@ -89,6 +105,16 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
         <div className="flex items-center gap-1">
           <button
             type="button"
+            onClick={() => setShowScores((s) => !s)}
+            title="Tableau des scores du tuto"
+            className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+              showScores ? "bg-amber-400/25 text-amber-300" : "text-slate-400 hover:bg-ocean-800 hover:text-white"
+            }`}
+          >
+            <Trophy className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
             onClick={() => setMinimized((m) => !m)}
             title={minimized ? "Agrandir le guide" : "Réduire le guide"}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-ocean-800 hover:text-white"
@@ -107,7 +133,7 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
       </div>
 
       {!minimized && (
-        <div className="space-y-2.5 p-3.5 text-xs">
+        <div className="max-h-[65dvh] space-y-2.5 overflow-y-auto p-3.5 text-xs">
           {/* Wind zone badge + Progress dots */}
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <span className="truncate font-medium text-sky-300">{windZone}</span>
@@ -130,17 +156,75 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
             ))}
           </div>
 
-          {completed ? (
+          {showScores && !completed ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-amber-300">Tableau des scores (Marseille → Ajaccio)</span>
+                <button
+                  type="button"
+                  onClick={() => setShowScores(false)}
+                  className="text-[11px] text-cyan-300 hover:underline"
+                >
+                  Retour mission
+                </button>
+              </div>
+              <div className="space-y-1">
+                {scoreboard.map((row, idx) => (
+                  <div
+                    key={row.id}
+                    className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] ${
+                      row.isPlayer
+                        ? "border border-cyan-400/40 bg-cyan-500/15 font-bold text-white"
+                        : "bg-ocean-900/70 text-slate-300"
+                    }`}
+                  >
+                    <span className="truncate">
+                      #{idx + 1} {row.label} {row.date ? `(${row.date})` : ""}
+                    </span>
+                    <span className="ml-2 shrink-0 font-mono text-cyan-300">
+                      {formatDuration(row.minutes)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : completed ? (
             <div className="space-y-3">
-              <div className="flex items-start gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-emerald-200">
+              <div className="flex items-start gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-emerald-100">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                <div>
-                  Traversée Marseille → Ajaccio terminée en <strong>{elapsed}</strong> ! Vous
-                  maîtrisez maintenant la <strong>zone morte</strong>, le{" "}
-                  <strong>changement de voiles</strong>, le mode <strong>Vent fixe (TWA)</strong> et
-                  le <strong>vent fort vs faible</strong>.
+                <div className="space-y-1">
+                  <div>
+                    Temps final : <strong className="font-mono text-white">{elapsed}</strong>{" "}
+                    <span className="text-emerald-300">(Bonne traversée moyenne : ~15h00 • Optimal : 12h45)</span>
+                  </div>
+                  <p className="text-[11px] text-slate-200">{verdict}</p>
                 </div>
               </div>
+
+              {/* Tutorial Scoreboard */}
+              <div className="space-y-1 rounded-xl border border-slate-800 bg-ocean-900/60 p-2.5">
+                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                  <Trophy className="h-3.5 w-3.5" /> Tableau des scores — Marseille → Ajaccio
+                </div>
+                {scoreboard.slice(0, 6).map((row, idx) => (
+                  <div
+                    key={row.id}
+                    className={`flex items-center justify-between rounded-lg px-2 py-1 text-[11px] ${
+                      row.isPlayer
+                        ? "bg-cyan-500/20 font-bold text-white"
+                        : "text-slate-300"
+                    }`}
+                  >
+                    <span className="truncate">
+                      #{idx + 1} {row.label} {row.date ? `(${row.date})` : ""}
+                    </span>
+                    <span className="ml-2 shrink-0 font-mono text-cyan-300">
+                      {formatDuration(row.minutes)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -183,7 +267,7 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
                   >
                     {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
                   </button>
-                  {[180, 360].map((mult) => (
+                  {[60, 180].map((mult) => (
                     <button
                       key={mult}
                       type="button"
