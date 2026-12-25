@@ -5,6 +5,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
   query,
   setDoc,
@@ -27,6 +28,7 @@ import {
   normalizeAngle,
   polarSpeed,
   RACES,
+  sailEfficiency,
   type RaceConfig,
 } from "../engine/sailing";
 import type { Boat, PolarData, ProjectionPoint, RaceSummary, ScheduledOrder, TrackPoint } from "../types";
@@ -225,8 +227,9 @@ export function useFirestoreRace(
 
       const nowMs = Date.now();
       const realDt = Math.max(0, (nowMs - b.updatedAt) / 1000);
-      if (realDt < 3) return;
-      const dtSim = Math.min(realDt * activeRace.time_scale, 1800);
+      if (realDt < 4) return;
+      // Online multiplayer races run at real-time x1
+      const dtSim = Math.min(realDt, 1800);
 
       let mode = b.mode;
       let targetValue = b.targetValue;
@@ -260,7 +263,9 @@ export function useFirestoreRace(
       if (sail !== b.currentSail) {
         penaltyUntil = nowMs + 300_000;
       }
-      let speed = polarSpeed(activeRace.boat_class, absTwa, wind.tws);
+      let speed =
+        polarSpeed(activeRace.boat_class, absTwa, wind.tws) *
+        sailEfficiency(sail, absTwa, wind.tws);
       if (penaltyUntil > nowMs) speed *= 0.7;
 
       const [nextLat, nextLon] = moveGeodesic(b.lat, b.lon, heading, speed * (dtSim / 3600));
@@ -547,6 +552,32 @@ export function useFirestoreRace(
     [user, myOrdersRaw]
   );
 
+  const abandonRace = useCallback(
+    async (raceId: number) => {
+      if (!user) return;
+      const targetRace = RACES.find((r) => r.id === raceId);
+      if (!targetRace) return;
+      const boatDocId = `${targetRace.slug}__${user.uid}`;
+      try {
+        await deleteDoc(doc(db, "boats", boatDocId));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `boats/${boatDocId}`);
+      }
+      try {
+        const ordersQ = query(
+          collection(db, "orders"),
+          where("ownerId", "==", user.uid),
+          where("raceSlug", "==", targetRace.slug)
+        );
+        const snap = await getDocs(ordersQ);
+        await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, "orders", d.id))));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, "orders");
+      }
+    },
+    [user]
+  );
+
   return {
     races,
     activeRace,
@@ -559,6 +590,7 @@ export function useFirestoreRace(
     projection,
     polar,
     joinRace,
+    abandonRace,
     updateControl,
     createOrder,
     deleteOrder,

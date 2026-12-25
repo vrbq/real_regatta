@@ -1,84 +1,130 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
   Activity,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   Clock,
   Compass,
   Crosshair,
   ExternalLink,
+  FastForward,
   Flag,
-  GraduationCap,
+  Home,
   LogIn,
   LogOut,
-  Map as MapIcon,
+  Pause,
+  Play,
+  Square,
   Trophy,
 } from "lucide-react";
 import { CompassControl } from "./components/CompassControl";
+import { GlossaryModal } from "./components/GlossaryModal";
+import { HomeMenu } from "./components/HomeMenu";
 import { LeaderboardPanel } from "./components/LeaderboardPanel";
 import { NauticalMap } from "./components/NauticalMap";
 import { OrdersPanel } from "./components/OrdersPanel";
 import { PolarChart } from "./components/PolarChart";
-import { RaceSelectorModal } from "./components/RaceSelectorModal";
 import { TutorialHudBanner } from "./components/TutorialHudBanner";
 import { WeatherTimeline } from "./components/WeatherTimeline";
 import { WindParticleLayer } from "./components/WindParticleLayer";
-import { TUTORIAL_RACE } from "./engine/tutorialMission";
+import { loadTutorialPlayerScores, TUTORIAL_RACE } from "./engine/tutorialMission";
 import { useFirebaseAuth } from "./hooks/useFirebaseAuth";
 import { useFirestoreRace } from "./hooks/useFirestoreRace";
+import { useSoloRaces } from "./hooks/useSoloRaces";
 import { useTutorialMission } from "./hooks/useTutorialMission";
 
+type ViewMode = "menu" | "online" | "solo" | "tutorial";
 type PanelTab = "helm" | "polar" | "orders" | "fleet";
+
+function formatSoloClock(simTimeMs: number, simStartMs: number): string {
+  const elapsedMin = Math.max(0, Math.floor((simTimeMs - simStartMs) / 60_000));
+  const day = Math.floor(elapsedMin / 1440) + 1;
+  const d = new Date(simTimeMs);
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `J${day} • ${hh}h${mm}`;
+}
 
 export const App: React.FC = () => {
   const { user, loading, authError, needsBrowserFallback, signInWithGoogle, logout } =
     useFirebaseAuth();
 
-  const {
-    races,
-    activeRace,
-    activeRaceId,
-    selectRace,
-    fleet,
-    myBoat,
-    myTrack,
-    myOrders,
-    projection,
-    polar,
-    joinRace,
-    updateControl,
-    createOrder,
-    deleteOrder,
-  } = useFirestoreRace(user, signInWithGoogle);
+  const online = useFirestoreRace(user, signInWithGoogle);
 
-  // Start in playable "First Game" tutorial (Marseille -> Ajaccio) on first visit
-  const [tutorialMode, setTutorialMode] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("offshore2d_tuto_done") !== "1";
-    } catch {
-      return true;
-    }
-  });
+  const [viewMode, setViewMode] = useState<ViewMode>("menu");
+  const [activeSoloSlug, setActiveSoloSlug] = useState<string | null>(null);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [confirmStopInGame, setConfirmStopInGame] = useState(false);
 
-  const tutorial = useTutorialMission(tutorialMode);
+  const tutorial = useTutorialMission(viewMode === "tutorial");
+  const solo = useSoloRaces(viewMode === "solo", activeSoloSlug);
 
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   const [weatherOffsetHours, setWeatherOffsetHours] = useState(0);
   const [windVisible, setWindVisible] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<PanelTab>("helm");
-  const [raceModalOpen, setRaceModalOpen] = useState(false);
   const [pickingWaypoint, setPickingWaypoint] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lon: number } | null>(null);
 
-  const displayRace = tutorialMode ? TUTORIAL_RACE : activeRace;
-  const displayBoat = tutorialMode ? tutorial.boat : myBoat;
-  const displayFleet = tutorialMode ? [tutorial.boat] : fleet;
-  const displayTrack = tutorialMode ? tutorial.track : myTrack;
-  const displayProjection = tutorialMode ? tutorial.projection : projection;
-  const displayPolar = tutorialMode ? tutorial.polar : polar;
-  const displayOrders = tutorialMode ? [] : myOrders;
+  const bestTutorialMinutes = useMemo(() => {
+    const scores = loadTutorialPlayerScores();
+    return scores.length > 0 ? scores[0].minutes : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, tutorial.completed]);
+
+  const displayRace =
+    viewMode === "tutorial"
+      ? TUTORIAL_RACE
+      : viewMode === "solo"
+        ? solo.activeRace
+        : online.activeRace;
+
+  const displayBoat =
+    viewMode === "tutorial"
+      ? tutorial.boat
+      : viewMode === "solo"
+        ? solo.activeState?.boat ?? null
+        : online.myBoat;
+
+  const displayFleet =
+    viewMode === "tutorial"
+      ? [tutorial.boat]
+      : viewMode === "solo"
+        ? solo.fleet
+        : online.fleet;
+
+  const displayTrack =
+    viewMode === "tutorial"
+      ? tutorial.track
+      : viewMode === "solo"
+        ? solo.activeState?.track ?? []
+        : online.myTrack;
+
+  const displayProjection =
+    viewMode === "tutorial"
+      ? tutorial.projection
+      : viewMode === "solo"
+        ? solo.projection
+        : online.projection;
+
+  const displayPolar =
+    viewMode === "tutorial"
+      ? tutorial.polar
+      : viewMode === "solo"
+        ? solo.polar
+        : online.polar;
+
+  const displayOrders = viewMode === "online" ? online.myOrders : [];
+
+  const activeUpdateControl =
+    viewMode === "tutorial"
+      ? tutorial.updateControl
+      : viewMode === "solo"
+        ? solo.updateControl
+        : online.updateControl;
 
   const focusCoords = useCallback(
     (lat: number, lon: number, zoom?: number) => {
@@ -92,36 +138,70 @@ export const App: React.FC = () => {
     [mapInstance]
   );
 
-  // Fly map to Marseille-Ajaccio when entering tutorial, or to active race
+  // Fly map cleanly whenever entering a mode or changing active race
   useEffect(() => {
-    if (!mapInstance) return;
-    if (tutorialMode) {
+    if (!mapInstance || viewMode === "menu") return;
+    if (viewMode === "tutorial") {
       focusCoords(42.55, 7.0, 6.8);
       return;
     }
-    const targetZoom = activeRace.slug === "sprint-manche-bretagne" ? 7 : 4.5;
-    if (myBoat) {
-      focusCoords(myBoat.lat, myBoat.lon, targetZoom);
+    const targetZoom = displayRace.slug === "sprint-manche-bretagne" ? 7 : 4.5;
+    if (displayBoat) {
+      focusCoords(displayBoat.lat, displayBoat.lon, targetZoom);
     } else {
-      focusCoords(activeRace.start.lat, activeRace.start.lon, targetZoom);
+      focusCoords(displayRace.start.lat, displayRace.start.lon, targetZoom);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapInstance, tutorialMode, activeRace.id]);
+  }, [mapInstance, viewMode, displayRace.slug]);
 
-  const handleExitTutorial = useCallback(() => {
-    setTutorialMode(false);
-    try {
-      localStorage.setItem("offshore2d_tuto_done", "1");
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
+  const handleOpenOnlineRace = useCallback(
+    async (raceId: number, joinIfNeeded: boolean) => {
+      online.selectRace(raceId);
+      setConfirmStopInGame(false);
+      setActiveTab("helm");
+      setViewMode("online");
+      if (joinIfNeeded) {
+        await online.joinRace(raceId);
+      }
+    },
+    [online]
+  );
+
+  const handleOpenSoloRace = useCallback(
+    (slug: string) => {
+      solo.startOrResumeSolo(slug);
+      setActiveSoloSlug(slug);
+      setConfirmStopInGame(false);
+      setActiveTab("helm");
+      setViewMode("solo");
+    },
+    [solo]
+  );
 
   const handleStartTutorial = useCallback(() => {
     tutorial.resetMission();
-    setTutorialMode(true);
+    setConfirmStopInGame(false);
     setActiveTab("helm");
+    setViewMode("tutorial");
   }, [tutorial]);
+
+  const handleStopCurrentRace = useCallback(async () => {
+    setConfirmStopInGame(false);
+    if (viewMode === "tutorial") {
+      setViewMode("menu");
+      return;
+    }
+    if (viewMode === "solo" && activeSoloSlug) {
+      solo.stopSoloRace(activeSoloSlug);
+      setActiveSoloSlug(null);
+      setViewMode("menu");
+      return;
+    }
+    if (viewMode === "online") {
+      await online.abandonRace(online.activeRace.id);
+      setViewMode("menu");
+    }
+  }, [viewMode, activeSoloSlug, solo, online]);
 
   const handleMapClick = useCallback((lat: number, lon: number) => {
     setPickedCoords({ lat, lon });
@@ -141,6 +221,28 @@ export const App: React.FC = () => {
     );
   }
 
+  if (viewMode === "menu") {
+    return (
+      <>
+        <HomeMenu
+          user={user}
+          onlineRaces={online.races}
+          soloMap={solo.soloMap}
+          bestTutorialMinutes={bestTutorialMinutes}
+          onSignIn={() => void signInWithGoogle()}
+          onLogout={() => void logout()}
+          onOpenOnlineRace={(id, join) => void handleOpenOnlineRace(id, join)}
+          onAbandonOnlineRace={online.abandonRace}
+          onOpenSoloRace={handleOpenSoloRace}
+          onStopSoloRace={solo.stopSoloRace}
+          onStartTutorial={handleStartTutorial}
+          onOpenGlossary={() => setGlossaryOpen(true)}
+        />
+        <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+      </>
+    );
+  }
+
   const tabs: { id: PanelTab; label: string; icon: React.ReactNode }[] = [
     { id: "helm", label: "Barre", icon: <Compass className="h-4 w-4" /> },
     { id: "polar", label: "Polaire", icon: <Activity className="h-4 w-4" /> },
@@ -148,13 +250,12 @@ export const App: React.FC = () => {
     { id: "fleet", label: "Flotte", icon: <Trophy className="h-4 w-4" /> },
   ];
 
-  const skipperLabel = tutorialMode
-    ? "Mission 1 • Apprentissage"
-    : user
-      ? user.displayName || user.email?.split("@")[0] || "Skipper"
-      : "Mode visiteur";
-
-  const activeUpdateControl = tutorialMode ? tutorial.updateControl : updateControl;
+  const modeSubtitle =
+    viewMode === "tutorial"
+      ? `Tuto • ×${tutorial.speedMultiplier}`
+      : viewMode === "solo"
+        ? `Solo • ×${solo.activeState?.speedMultiplier ?? 60}`
+        : `En ligne (Temps réel ×1)${online.myBoat?.rank ? ` • #${online.myBoat.rank}` : ""}`;
 
   const renderPanelContent = () => {
     if (activeTab === "fleet") {
@@ -172,25 +273,16 @@ export const App: React.FC = () => {
       return (
         <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-center">
           <p className="text-xs text-slate-200">
-            Prenez le départ de <strong>{activeRace.name}</strong> (
-            {activeRace.boat_class.toUpperCase()}) et retrouvez votre bateau en temps réel sur
-            téléphone et ordinateur.
+            Prenez le départ de <strong>{online.activeRace.name}</strong> en temps réel (×1) avec
+            bots et multijoueur.
           </p>
           <button
             type="button"
-            onClick={() => void joinRace(activeRace.id)}
+            onClick={() => void online.joinRace(online.activeRace.id)}
             className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 text-xs font-bold text-ocean-950 hover:bg-emerald-400"
           >
             <Flag className="h-4 w-4" />
-            {user ? "Rejoindre le départ" : "Se connecter avec Google & Partir"}
-          </button>
-          <button
-            type="button"
-            onClick={handleStartTutorial}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 text-xs font-bold text-amber-200 hover:bg-amber-500/20"
-          >
-            <GraduationCap className="h-4 w-4" />
-            Jouer le Tuto : Marseille → Ajaccio
+            {user ? "Prendre le départ" : "Se connecter avec Google & Partir"}
           </button>
           {authError && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-950/60 p-2 text-[11px] text-amber-200">
@@ -255,12 +347,12 @@ export const App: React.FC = () => {
       );
     }
 
-    if (tutorialMode) {
+    if (viewMode !== "online") {
       return (
         <div className="rounded-xl border border-slate-800 bg-ocean-900/60 p-4 text-xs text-slate-300">
-          Les <strong>ordres programmés</strong> (Heure / Waypoint) sont disponibles dans les vraies
-          courses pour virer automatiquement pendant la nuit. Terminez ou quittez le tuto pour les
-          utiliser !
+          Les <strong>ordres programmés</strong> (Heure / Waypoint) servent sur les grandes
+          traversées <strong>en ligne (temps réel ×1)</strong> pour virer automatiquement pendant
+          que vous n&apos;êtes pas devant l&apos;écran.
         </div>
       );
     }
@@ -275,11 +367,11 @@ export const App: React.FC = () => {
           setDrawerOpen(false);
         }}
         onCreateOrder={async (payload) => {
-          await createOrder(payload);
+          await online.createOrder(payload);
           setPickingWaypoint(false);
           setPickedCoords(null);
         }}
-        onDeleteOrder={deleteOrder}
+        onDeleteOrder={online.deleteOrder}
       />
     );
   };
@@ -304,12 +396,12 @@ export const App: React.FC = () => {
           map={mapInstance}
           offsetHours={weatherOffsetHours}
           visible={windVisible}
-          customGridProvider={tutorialMode ? tutorial.gridProvider : undefined}
+          customGridProvider={viewMode === "tutorial" ? tutorial.gridProvider : undefined}
         />
       </div>
 
-      {/* Playable First-Game Tutorial HUD Banner */}
-      {tutorialMode && (
+      {/* Tutorial Guided HUD */}
+      {viewMode === "tutorial" && (
         <TutorialHudBanner
           stepIndex={tutorial.stepIndex}
           completed={tutorial.completed}
@@ -324,8 +416,46 @@ export const App: React.FC = () => {
           onFastForward30m={tutorial.fastForward30m}
           onSkipStep={tutorial.skipStep}
           onRestart={tutorial.resetMission}
-          onExit={handleExitTutorial}
+          onExit={() => setViewMode("menu")}
         />
+      )}
+
+      {/* Solo Mode Speed Control Bar */}
+      {viewMode === "solo" && solo.activeState && (
+        <div className="pointer-events-auto absolute right-2.5 top-[68px] z-30 flex flex-wrap items-center gap-1.5 rounded-2xl border border-sky-400/40 bg-ocean-950/92 px-3 py-2 shadow-2xl backdrop-blur-md md:right-14 md:top-20">
+          <span className="mr-1 font-mono text-xs font-bold text-sky-300">
+            {formatSoloClock(solo.activeState.simTimeMs, solo.activeState.simStartMs)}
+          </span>
+          <button
+            type="button"
+            onClick={solo.togglePause}
+            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-slate-700 bg-ocean-900 text-slate-200 hover:border-cyan-400"
+            title={solo.activeState.paused ? "Reprendre" : "Pause"}
+          >
+            {solo.activeState.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+          </button>
+          {[1, 10, 60, 180].map((mult) => (
+            <button
+              key={mult}
+              type="button"
+              onClick={() => solo.setSpeedMultiplier(mult)}
+              className={`min-h-[36px] rounded-lg px-2 font-mono text-[11px] font-bold ${
+                !solo.activeState?.paused && solo.activeState?.speedMultiplier === mult
+                  ? "bg-sky-400 text-ocean-950"
+                  : "border border-slate-700 bg-ocean-900 text-slate-300"
+              }`}
+            >
+              ×{mult}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={solo.fastForward30m}
+            className="flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 font-mono text-[11px] font-bold text-amber-200 hover:bg-amber-500/25"
+          >
+            <FastForward className="h-3.5 w-3.5" /> +30m
+          </button>
+        </div>
       )}
 
       {/* Picking waypoint floating banner */}
@@ -335,31 +465,30 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Top Compact Instrument Bar (Mobile + Desktop) */}
+      {/* Top Compact Instrument Bar */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 p-2.5 md:p-4">
         <div className="pointer-events-auto flex min-w-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => setRaceModalOpen(true)}
-            className="flex min-h-[44px] min-w-0 items-center gap-2 rounded-2xl border border-cyan-500/30 bg-ocean-950/88 px-3 py-1.5 text-left shadow-xl backdrop-blur-md transition hover:border-cyan-400"
+            onClick={() => setViewMode("menu")}
+            title="Retour au menu principal"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-2xl border border-cyan-500/35 bg-ocean-950/90 px-3 text-xs font-bold text-cyan-300 shadow-xl backdrop-blur-md transition hover:border-cyan-400 hover:bg-cyan-500/15"
           >
-            <MapIcon className="h-4 w-4 shrink-0 text-cyan-400" />
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold leading-tight text-white md:text-sm">
-                {displayRace.name}
-              </div>
-              <div className="truncate text-[10px] text-cyan-300">
-                {skipperLabel}
-                {!tutorialMode && myBoat?.rank ? ` • #${myBoat.rank}` : ""}
-                {` • ×${tutorialMode ? tutorial.speedMultiplier : activeRace.time_scale}`}
-              </div>
-            </div>
+            <Home className="h-4 w-4" />
+            <span className="hidden sm:inline">Menu</span>
           </button>
+
+          <div className="min-w-0 rounded-2xl border border-slate-800 bg-ocean-950/88 px-3 py-1.5 shadow-xl backdrop-blur-md">
+            <div className="truncate text-xs font-bold leading-tight text-white md:text-sm">
+              {displayRace.name}
+            </div>
+            <div className="truncate text-[10px] text-cyan-300">{modeSubtitle}</div>
+          </div>
         </div>
 
         {/* Compact Live Telemetry Strip on Desktop */}
         {displayBoat && (
-          <div className="pointer-events-auto hidden items-center gap-4 rounded-2xl border border-slate-800 bg-ocean-950/88 px-4 py-2 font-mono text-xs shadow-xl backdrop-blur-md lg:flex">
+          <div className="pointer-events-auto hidden items-center gap-4 rounded-2xl border border-slate-800 bg-ocean-950/88 px-4 py-2 font-mono text-xs shadow-xl backdrop-blur-md xl:flex">
             <span>
               <span className="text-slate-400">CAP </span>
               <strong className="text-white">{Math.round(displayBoat.heading)}°</strong>
@@ -386,23 +515,14 @@ export const App: React.FC = () => {
         <div className="pointer-events-auto flex items-center gap-1.5">
           <button
             type="button"
-            onClick={tutorialMode ? handleExitTutorial : handleStartTutorial}
-            title={
-              tutorialMode
-                ? "Quitter le tuto et voir les vraies courses"
-                : "Jouer le tuto guidé Marseille → Ajaccio"
-            }
-            className={`flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold shadow-lg backdrop-blur-md transition ${
-              tutorialMode
-                ? "border-amber-400/60 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30"
-                : "border-cyan-500/40 bg-ocean-950/88 text-cyan-300 hover:border-cyan-400 hover:bg-cyan-500/15"
-            }`}
+            onClick={() => setGlossaryOpen(true)}
+            title="Glossaire nautique"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-cyan-300 shadow-lg backdrop-blur-md hover:border-cyan-400"
           >
-            <GraduationCap className="h-4 w-4" />
-            <span className="hidden sm:inline">
-              {tutorialMode ? "Quitter Tuto" : "Tuto 1re Game"}
-            </span>
+            <BookOpen className="h-4 w-4" />
+            <span className="hidden sm:inline">Glossaire</span>
           </button>
+
           {displayBoat && (
             <button
               type="button"
@@ -413,24 +533,55 @@ export const App: React.FC = () => {
               <Crosshair className="h-4 w-4" />
             </button>
           )}
+
+          {/* Stop / Abandon current race button */}
+          {displayBoat &&
+            (confirmStopInGame ? (
+              <div className="flex items-center gap-1 rounded-xl border border-rose-500/60 bg-ocean-950/95 p-1 shadow-xl">
+                <button
+                  type="button"
+                  onClick={() => void handleStopCurrentRace()}
+                  className="min-h-[36px] rounded-lg bg-rose-500 px-2.5 text-[11px] font-bold text-white hover:bg-rose-400"
+                >
+                  Arrêter !
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmStopInGame(false)}
+                  className="min-h-[36px] rounded-lg px-2 text-[11px] text-slate-300 hover:text-white"
+                >
+                  Non
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmStopInGame(true)}
+                title="Arrêter / abandonner cette course"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-rose-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-rose-300 shadow-lg backdrop-blur-md hover:bg-rose-500/20"
+              >
+                <Square className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Arrêter</span>
+              </button>
+            ))}
+
           {user ? (
             <button
               type="button"
               onClick={() => void logout()}
               title="Déconnexion"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-700/80 bg-ocean-950/88 px-2.5 text-xs font-medium text-slate-300 shadow-lg backdrop-blur-md transition hover:border-rose-400/50 hover:text-white"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-700/80 bg-ocean-950/88 text-slate-300 shadow-lg backdrop-blur-md hover:border-rose-400/50 hover:text-white"
             >
               <LogOut className="h-4 w-4" />
-              <span className="hidden sm:inline">Déconnexion</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => void signInWithGoogle()}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-ocean-950 shadow-lg transition hover:bg-cyan-400"
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-ocean-950 shadow-lg hover:bg-cyan-400"
             >
               <LogIn className="h-4 w-4" />
-              <span className="hidden sm:inline">Sign in with Google</span>
+              <span className="hidden sm:inline">Google</span>
             </button>
           )}
         </div>
@@ -459,8 +610,8 @@ export const App: React.FC = () => {
         <div className="flex-1 overflow-y-auto p-3.5">{renderPanelContent()}</div>
       </aside>
 
-      {/* Weather Timeline Bar (hidden in tutorial since tutorial uses fixed pedagogical wind zones) */}
-      {!tutorialMode && (
+      {/* Weather Timeline Bar (Online & Solo modes) */}
+      {viewMode !== "tutorial" && (
         <div
           className={`pointer-events-none absolute left-2.5 right-2.5 z-20 transition-all md:bottom-4 md:left-[368px] md:right-4 md:max-w-md ${
             drawerOpen ? "hidden md:block" : "bottom-[76px]"
@@ -519,9 +670,7 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={() => setActiveTab(t.id)}
                   className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
-                    activeTab === t.id
-                      ? "bg-cyan-500/20 text-cyan-300"
-                      : "text-slate-400"
+                    activeTab === t.id ? "bg-cyan-500/20 text-cyan-300" : "text-slate-400"
                   }`}
                 >
                   {t.icon}
@@ -534,20 +683,7 @@ export const App: React.FC = () => {
         )}
       </section>
 
-      <RaceSelectorModal
-        open={raceModalOpen}
-        races={races}
-        activeRaceId={activeRaceId}
-        onClose={() => setRaceModalOpen(false)}
-        onSelect={(id) => {
-          handleExitTutorial();
-          selectRace(id);
-        }}
-        onJoin={(id) => {
-          handleExitTutorial();
-          void joinRace(id);
-        }}
-      />
+      <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
     </div>
   );
 };
