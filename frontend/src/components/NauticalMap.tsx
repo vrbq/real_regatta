@@ -1,5 +1,8 @@
 import React, { useEffect, useRef } from "react";
 import maplibregl, { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import { feature, mesh } from "topojson-client";
+import type { Topology, GeometryCollection } from "topojson-specification";
+import countries50m from "world-atlas/countries-50m.json";
 import type { Boat, Checkpoint, ProjectionPoint, ScheduledOrder, TrackPoint } from "../types";
 
 interface NauticalMapProps {
@@ -16,34 +19,126 @@ interface NauticalMapProps {
   onMapReady?: (map: MapLibreMap) => void;
 }
 
-const NAUTICAL_DARK_STYLE: maplibregl.StyleSpecification = {
+const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+function buildGraticule(): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = [];
+  for (let lon = -180; lon <= 180; lon += 10) {
+    features.push({
+      type: "Feature",
+      properties: { major: lon === 0 },
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [lon, -80],
+          [lon, 80],
+        ],
+      },
+    });
+  }
+  for (let lat = -70; lat <= 70; lat += 10) {
+    const coords: [number, number][] = [];
+    for (let lon = -180; lon <= 180; lon += 10) {
+      coords.push([lon, lat]);
+    }
+    features.push({
+      type: "Feature",
+      properties: { major: lat === 0 },
+      geometry: {
+        type: "LineString",
+        coordinates: coords,
+      },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+function buildWorldBasemapData() {
+  const topo = countries50m as unknown as Topology<{
+    land: GeometryCollection;
+    countries: GeometryCollection;
+  }>;
+  const landGeo = feature(topo, topo.objects.land) as unknown as GeoJSON.GeoJSON;
+  const bordersGeo = mesh(
+    topo,
+    topo.objects.countries,
+    (a, b) => a !== b
+  ) as unknown as GeoJSON.GeoJSON;
+  return { landGeo, bordersGeo, graticuleGeo: buildGraticule() };
+}
+
+const WORLD_DATA = buildWorldBasemapData();
+
+const NAUTICAL_VECTOR_STYLE: maplibregl.StyleSpecification = {
   version: 8,
-  name: "Offshore 2D Nautical Dark",
+  name: "Offshore 2D Nautical Dark (Self-Hosted)",
   sources: {
-    "carto-dark": {
-      type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-      ],
-      tileSize: 256,
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
+    graticule: {
+      type: "geojson",
+      data: WORLD_DATA.graticuleGeo,
+    },
+    "world-land": {
+      type: "geojson",
+      data: WORLD_DATA.landGeo,
+    },
+    "world-borders": {
+      type: "geojson",
+      data: WORLD_DATA.bordersGeo,
     },
   },
   layers: [
     {
       id: "ocean-background",
       type: "background",
-      paint: { "background-color": "#061529" },
+      paint: { "background-color": "#071b34" },
     },
     {
-      id: "carto-dark-layer",
-      type: "raster",
-      source: "carto-dark",
+      id: "graticule-lines",
+      type: "line",
+      source: "graticule",
       paint: {
-        "raster-opacity": 0.72,
-        "raster-saturation": -0.2,
-        "raster-contrast": 0.1,
+        "line-color": ["case", ["get", "major"], "#1e4976", "#0e2d52"],
+        "line-width": ["case", ["get", "major"], 1.1, 0.7],
+        "line-opacity": 0.7,
+      },
+    },
+    {
+      id: "coastal-shelf-glow",
+      type: "line",
+      source: "world-land",
+      paint: {
+        "line-color": "#0ea5e9",
+        "line-width": 7,
+        "line-blur": 5,
+        "line-opacity": 0.16,
+      },
+    },
+    {
+      id: "land-fill",
+      type: "fill",
+      source: "world-land",
+      paint: {
+        "fill-color": "#1a2b3c",
+      },
+    },
+    {
+      id: "country-borders",
+      type: "line",
+      source: "world-borders",
+      paint: {
+        "line-color": "#28405a",
+        "line-width": 0.75,
+        "line-opacity": 0.7,
+      },
+    },
+    {
+      id: "coastline-stroke",
+      type: "line",
+      source: "world-land",
+      paint: {
+        "line-color": "#4f83b3",
+        "line-width": 1.25,
+        "line-opacity": 0.9,
       },
     },
   ],
@@ -69,8 +164,6 @@ function createBoatArrowImage(color: string, stroke: string): HTMLCanvasElement 
   ctx.stroke();
   return c;
 }
-
-const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 export const NauticalMap: React.FC<NauticalMapProps> = ({
   center = [-4.5, 48.5],
@@ -98,7 +191,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: NAUTICAL_DARK_STYLE,
+      style: NAUTICAL_VECTOR_STYLE,
       center,
       zoom,
       attributionControl: { compact: true },
@@ -108,13 +201,11 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
     map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
 
     map.on("load", () => {
-      // Register custom directional boat icons
       const meCanvas = createBoatArrowImage("#22d3ee", "#ffffff");
       const otherCanvas = createBoatArrowImage("#f59e0b", "#0f172a");
       map.addImage("boat-me", meCanvas.getContext("2d")!.getImageData(0, 0, 40, 40));
       map.addImage("boat-other", otherCanvas.getContext("2d")!.getImageData(0, 0, 40, 40));
 
-      // Sources
       map.addSource("course-gates", { type: "geojson", data: EMPTY_FC });
       map.addSource("course-marks", { type: "geojson", data: EMPTY_FC });
       map.addSource("my-track", { type: "geojson", data: EMPTY_FC });
@@ -122,7 +213,6 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       map.addSource("order-waypoints", { type: "geojson", data: EMPTY_FC });
       map.addSource("fleet-boats", { type: "geojson", data: EMPTY_FC });
 
-      // Gates & Finish lines
       map.addLayer({
         id: "course-gates-layer",
         type: "line",
@@ -146,7 +236,6 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
         },
       });
 
-      // Past track
       map.addLayer({
         id: "my-track-layer",
         type: "line",
@@ -158,7 +247,6 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
         },
       });
 
-      // 24h future projection
       map.addLayer({
         id: "my-projection-layer",
         type: "line",
@@ -171,7 +259,6 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
         },
       });
 
-      // Scheduled order waypoints
       map.addLayer({
         id: "order-waypoints-layer",
         type: "circle",
@@ -184,7 +271,6 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
         },
       });
 
-      // Fleet boats (rotated by heading)
       map.addLayer({
         id: "fleet-boats-layer",
         type: "symbol",
@@ -217,14 +303,12 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update cursor when picking waypoint
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     map.getCanvas().style.cursor = pickingWaypoint ? "crosshair" : "";
   }, [pickingWaypoint]);
 
-  // Update GeoJSON sources cleanly without re-creating map
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
