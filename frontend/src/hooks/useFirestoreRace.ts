@@ -31,6 +31,7 @@ import {
   sailEfficiency,
   type RaceConfig,
 } from "../engine/sailing";
+import { getIceLimitLat, isInsideIceZone } from "../engine/weatherOverlay";
 import type { Boat, PolarData, ProjectionPoint, RaceSummary, ScheduledOrder, TrackPoint } from "../types";
 
 interface FsBoatDoc {
@@ -268,7 +269,13 @@ export function useFirestoreRace(
         sailEfficiency(sail, absTwa, wind.tws);
       if (penaltyUntil > nowMs) speed *= 0.7;
 
-      const [nextLat, nextLon] = moveGeodesic(b.lat, b.lon, heading, speed * (dtSim / 3600));
+      let [nextLat, nextLon] = moveGeodesic(b.lat, b.lon, heading, speed * (dtSim / 3600));
+      let isGrounded = false;
+      if (activeRace.slug === "tour-du-monde" && isInsideIceZone(nextLat, nextLon)) {
+        isGrounded = true;
+        nextLat = getIceLimitLat(nextLon) + 0.05;
+        speed = Number((speed * 0.1).toFixed(2));
+      }
       let nextIdx = b.nextCheckpointIdx;
       let finishTime = b.finishTime || 0;
       if (nextIdx < activeRace.checkpoints.length) {
@@ -301,6 +308,7 @@ export function useFirestoreRace(
           tws: wind.tws,
           twd: wind.twd,
           twa: Number(signedTwa.toFixed(1)),
+          isGrounded,
           nextCheckpointIdx: nextIdx,
           dtfNm,
           finishTime,

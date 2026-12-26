@@ -157,7 +157,7 @@ const CLASS40_SPEEDS: number[][] = [
   [0, 2.2, 3.4, 4.7, 5.9, 7.1, 8.2, 9.2, 10.9, 12.3, 12.8, 12.5, 11.9],
 ];
 
-const SYSTEMS = [
+export const WEATHER_SYSTEMS = [
   { lat0: 49.5, lon0: -14.0, radius: 12.0, strength: 16.0, drift: 0.28, sign: 1.0 },
   { lat0: 33.0, lon0: -32.0, radius: 16.0, strength: 12.0, drift: 0.1, sign: -1.0 },
   { lat0: 45.0, lon0: -52.0, radius: 14.0, strength: 15.0, drift: 0.32, sign: 1.0 },
@@ -179,7 +179,7 @@ export function computeWindAt(lat: number, lon: number, offsetHours = 0): { tws:
     -4.0 * Math.sin(latRad * 2.0) * Math.exp(-Math.pow((absLat - 16.0) / 15.0, 2)) +
     4.5 * Math.cos(lonRad * 3.0 - h * 0.04) * Math.sin(latRad);
 
-  for (const s of SYSTEMS) {
+  for (const s of WEATHER_SYSTEMS) {
     const curLon = ((((s.lon0 + s.drift * h + 180) % 360) + 360) % 360) - 180;
     const dlat = lat - s.lat0;
     const dlon = ((((lon - curLon + 180) % 360) + 360) % 360) - 180;
@@ -420,7 +420,8 @@ export function computeProjection24h(
   mode: "HDG" | "TWA",
   targetValue: number,
   boatClass: string,
-  orders: ScheduledOrder[]
+  orders: ScheduledOrder[],
+  routeWaypoints: { lat: number; lon: number }[] = []
 ): ProjectionPoint[] {
   const pts: ProjectionPoint[] = [
     { timestamp: new Date().toISOString(), offset_hours: 0, lat, lon, speed: 0, heading: targetValue, grounded: false },
@@ -429,6 +430,7 @@ export function computeProjection24h(
   let curLon = lon;
   let curMode = mode;
   let curTarget = targetValue;
+  let wpIdx = 0;
   const nowMs = Date.now();
   const pending = orders.filter((o) => !o.executed).map((o) => ({ ...o, _done: false }));
 
@@ -450,12 +452,46 @@ export function computeProjection24h(
       }
     }
     const wind = computeWindAt(curLat, curLon, offsetH);
-    const hdg = curMode === "TWA" ? headingFromTwa(wind.twd, curTarget) : normalizeAngle(curTarget);
+
+    // If user has chained route waypoints, steer sequentially toward each waypoint
+    let hdg: number;
+    if (wpIdx < routeWaypoints.length) {
+      let targetWp = routeWaypoints[wpIdx];
+      while (wpIdx < routeWaypoints.length && distanceNm(curLat, curLon, targetWp.lat, targetWp.lon) <= 3.0) {
+        wpIdx++;
+        if (wpIdx < routeWaypoints.length) targetWp = routeWaypoints[wpIdx];
+      }
+      if (wpIdx < routeWaypoints.length) {
+        hdg = bearingDeg(curLat, curLon, targetWp.lat, targetWp.lon);
+        curMode = "HDG";
+        curTarget = hdg;
+      } else {
+        hdg = curMode === "TWA" ? headingFromTwa(wind.twd, curTarget) : normalizeAngle(curTarget);
+      }
+    } else {
+      hdg = curMode === "TWA" ? headingFromTwa(wind.twd, curTarget) : normalizeAngle(curTarget);
+    }
+
     const twa = Math.abs(computeSignedTwa(hdg, wind.twd));
     const bsp = polarSpeed(boatClass, twa, wind.tws);
-    const [nLat, nLon] = moveGeodesic(curLat, curLon, hdg, bsp * 0.5);
-    curLat = nLat;
-    curLon = nLon;
+    const stepDist = bsp * 0.5;
+    if (wpIdx < routeWaypoints.length) {
+      const distToWp = distanceNm(curLat, curLon, routeWaypoints[wpIdx].lat, routeWaypoints[wpIdx].lon);
+      if (distToWp <= stepDist) {
+        curLat = routeWaypoints[wpIdx].lat;
+        curLon = routeWaypoints[wpIdx].lon;
+        wpIdx++;
+      } else {
+        const [nLat, nLon] = moveGeodesic(curLat, curLon, hdg, stepDist);
+        curLat = nLat;
+        curLon = nLon;
+      }
+    } else {
+      const [nLat, nLon] = moveGeodesic(curLat, curLon, hdg, stepDist);
+      curLat = nLat;
+      curLon = nLon;
+    }
+
     pts.push({
       timestamp: new Date(stepMs).toISOString(),
       offset_hours: offsetH,

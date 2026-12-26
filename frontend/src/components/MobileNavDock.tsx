@@ -9,6 +9,7 @@ import {
   Trophy,
   X,
 } from "lucide-react";
+import type { RouteWaypoint } from "../engine/navigationTools";
 import { bestSailFor, polarSpeed, SAIL_INFO, sailEfficiency } from "../engine/sailing";
 import type { Boat, PolarData, ScheduledOrder } from "../types";
 import { LeaderboardPanel } from "./LeaderboardPanel";
@@ -24,6 +25,7 @@ interface MobileNavDockProps {
   totalCheckpoints: number;
   polar: PolarData | null;
   orders: ScheduledOrder[];
+  routeWaypoints?: RouteWaypoint[];
   isOnlineMode: boolean;
   pickingWaypoint: boolean;
   pickedCoords: { lat: number; lon: number } | null;
@@ -36,6 +38,8 @@ interface MobileNavDockProps {
     current_sail?: Boat["current_sail"];
   }) => Promise<void>;
   onStartPickWaypoint: () => void;
+  onStartRouteEdit?: () => void;
+  onClearRouteWaypoints?: () => void;
   onCreateOrder: (payload: {
     order_type: "TIME" | "WAYPOINT";
     execute_at?: string;
@@ -67,6 +71,7 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
   totalCheckpoints,
   polar,
   orders,
+  routeWaypoints = [],
   isOnlineMode,
   pickingWaypoint,
   pickedCoords,
@@ -74,6 +79,8 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
   onChangePanel,
   onUpdateControl,
   onStartPickWaypoint,
+  onStartRouteEdit,
+  onClearRouteWaypoints,
   onCreateOrder,
   onDeleteOrder,
   onFocusBoat,
@@ -415,9 +422,36 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
                   onCreateOrder={onCreateOrder}
                   onDeleteOrder={onDeleteOrder}
                 />
+              ) : onStartRouteEdit ? (
+                <div className="space-y-2 text-xs text-slate-300">
+                  <p className="text-[11px] text-slate-400">
+                    Enchaînez plusieurs waypoints (W1, W2…) sur la carte pour piloter votre voilier automatiquement.
+                  </p>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartRouteEdit();
+                        onChangePanel("none");
+                      }}
+                      className="min-h-[40px] flex-1 rounded-xl bg-purple-400 text-xs font-bold text-ocean-950"
+                    >
+                      Tracer sur la carte ({routeWaypoints.length} WP)
+                    </button>
+                    {routeWaypoints.length > 0 && onClearRouteWaypoints && (
+                      <button
+                        type="button"
+                        onClick={onClearRouteWaypoints}
+                        className="min-h-[40px] rounded-xl border border-rose-500/40 px-3 text-xs font-bold text-rose-300"
+                      >
+                        Effacer
+                      </button>
+                    )}
+                  </div>
+                </div>
               ) : (
                 <p className="text-xs text-slate-400">
-                  Les ordres programmés sont actifs en mode En ligne (temps réel ×1).
+                  Les ordres programmés sont actifs en mode Solo et En ligne.
                 </p>
               )}
             </div>

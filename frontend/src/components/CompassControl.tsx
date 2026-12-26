@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Compass, FlipHorizontal2, Sailboat, X } from "lucide-react";
-import { bestSailFor, polarSpeed, SAIL_INFO, sailEfficiency } from "../engine/sailing";
+import { bestSailFor, computePolarData, computeSignedTwa, polarSpeed, SAIL_INFO, sailEfficiency } from "../engine/sailing";
 import type { Boat } from "../types";
 
 interface CompassControlProps {
@@ -25,6 +25,18 @@ function clampTwa(v: number): number {
   return Math.max(-180, Math.min(180, v));
 }
 
+function polarXY(cx: number, cy: number, r: number, deg: number): { x: number; y: number } {
+  const rad = (deg * Math.PI) / 180;
+  return { x: cx + r * Math.sin(rad), y: cy - r * Math.cos(rad) };
+}
+
+function compassArcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
+  const s = polarXY(cx, cy, r, startDeg);
+  const e = polarXY(cx, cy, r, endDeg);
+  const span = wrap360(endDeg - startDeg);
+  return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${span > 180 ? 1 : 0} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
+}
+
 export const CompassControl: React.FC<CompassControlProps> = ({
   boat,
   boatClass = "class40",
@@ -45,6 +57,11 @@ export const CompassControl: React.FC<CompassControlProps> = ({
       setCustomTwa(String(Math.round(boat.target_value)));
     }
   }, [boat.target_value, boat.mode]);
+
+  const vmgAngles = useMemo(() => {
+    const p = computePolarData(boatClass, Math.max(4, Math.round(boat.tws)), boat.twa, boat.speed);
+    return { up: p.vmg_upwind.twa, down: p.vmg_downwind.twa };
+  }, [boatClass, Math.round(boat.tws)]);
 
   const commitValue = async (mode: "HDG" | "TWA", val: number) => {
     const clean = mode === "HDG" ? Math.round(wrap360(val)) : Math.round(clampTwa(val));
@@ -120,6 +137,16 @@ export const CompassControl: React.FC<CompassControlProps> = ({
   const displayHeading =
     boat.mode === "HDG" ? wrap360(localVal) : wrap360(boat.twd - localVal);
 
+  const liveAbsTwa = Math.abs(computeSignedTwa(displayHeading, boat.twd));
+  const headingZone: "nogo" | "vmg-up" | "vmg-down" | null =
+    liveAbsTwa < 32
+      ? "nogo"
+      : Math.abs(liveAbsTwa - vmgAngles.up) <= 4.5
+        ? "vmg-up"
+        : Math.abs(liveAbsTwa - vmgAngles.down) <= 4.5
+          ? "vmg-down"
+          : null;
+
   const penaltyActive =
     boat.sail_penalty_until &&
     new Date(boat.sail_penalty_until).getTime() > new Date(boat.last_update).getTime();
@@ -150,7 +177,7 @@ export const CompassControl: React.FC<CompassControlProps> = ({
       {boat.is_grounded && (
         <div className="flex items-center gap-2 rounded-xl border border-rose-500/50 bg-rose-950/60 px-3 py-2 text-xs font-medium text-rose-200">
           <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
-          Échoué ! Virez vers le large pour vous dégager (vitesse 10 %).
+          Échoué / Zone glaces ! Virez vers le large pour vous dégager (vitesse 10 %).
         </div>
       )}
 
@@ -181,7 +208,7 @@ export const CompassControl: React.FC<CompassControlProps> = ({
       </div>
 
       {boat.mode === "HDG" ? (
-        /* Geographic Compass Rose for HDG mode */
+        /* Geographic Compass Rose for HDG mode with VMG & No-Go colored arcs */
         <div className="flex flex-col items-center">
           <svg
             ref={svgRef}
@@ -192,6 +219,50 @@ export const CompassControl: React.FC<CompassControlProps> = ({
             className="h-36 w-36 touch-none select-none cursor-grab active:cursor-grabbing"
           >
             <circle cx="90" cy="90" r="78" fill="#07162a" stroke="#1e3a5f" strokeWidth="2.5" />
+
+            {/* No-Go Zone Arc (Red) */}
+            <path
+              d={compassArcPath(90, 90, 66, boat.twd - 32, boat.twd + 32)}
+              fill="none"
+              stroke="#f43f5e"
+              strokeWidth="16"
+              strokeOpacity="0.34"
+            />
+            {/* Optimal VMG Upwind Arcs (Emerald) */}
+            <path
+              d={compassArcPath(90, 90, 66, boat.twd - vmgAngles.up - 6, boat.twd - vmgAngles.up + 6)}
+              fill="none"
+              stroke="#34d399"
+              strokeWidth="10"
+              strokeOpacity="0.58"
+              strokeLinecap="round"
+            />
+            <path
+              d={compassArcPath(90, 90, 66, boat.twd + vmgAngles.up - 6, boat.twd + vmgAngles.up + 6)}
+              fill="none"
+              stroke="#34d399"
+              strokeWidth="10"
+              strokeOpacity="0.58"
+              strokeLinecap="round"
+            />
+            {/* Optimal VMG Downwind Arcs (Amber) */}
+            <path
+              d={compassArcPath(90, 90, 66, boat.twd - vmgAngles.down - 6, boat.twd - vmgAngles.down + 6)}
+              fill="none"
+              stroke="#fbbf24"
+              strokeWidth="10"
+              strokeOpacity="0.58"
+              strokeLinecap="round"
+            />
+            <path
+              d={compassArcPath(90, 90, 66, boat.twd + vmgAngles.down - 6, boat.twd + vmgAngles.down + 6)}
+              fill="none"
+              stroke="#fbbf24"
+              strokeWidth="10"
+              strokeOpacity="0.58"
+              strokeLinecap="round"
+            />
+
             <circle cx="90" cy="90" r="56" fill="none" stroke="#122b49" strokeWidth="1" strokeDasharray="3 3" />
 
             <text x="90" y="24" textAnchor="middle" fill="#38bdf8" fontSize="11" fontWeight="bold">N</text>
@@ -215,13 +286,15 @@ export const CompassControl: React.FC<CompassControlProps> = ({
             <text x="90" y="88" textAnchor="middle" fill="#ffffff" fontSize="13" fontWeight="bold" fontFamily="monospace">
               {Math.round(wrap360(localVal))}°
             </text>
-            <text x="90" y="102" textAnchor="middle" fill="#64748b" fontSize="8" fontWeight="bold">
-              CAP
+            <text x="90" y="102" textAnchor="middle" fill={headingZone === "nogo" ? "#fb7185" : headingZone === "vmg-up" ? "#34d399" : headingZone === "vmg-down" ? "#fbbf24" : "#64748b"} fontSize="7.5" fontWeight="bold">
+              {headingZone === "nogo" ? "NO-GO" : headingZone === "vmg-up" ? "VMG ▲" : headingZone === "vmg-down" ? "VMG ▼" : "CAP"}
             </text>
           </svg>
-          <p className="mt-1 text-center text-[10px] text-slate-400">
-            Tournez la roue ou utilisez ±1° / ±10° pour choisir votre direction géographique.
-          </p>
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-[9px] text-slate-400">
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-rose-500" /> Face vent</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-400" /> VMG Près ({vmgAngles.up}°)</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-400" /> VMG Portant ({vmgAngles.down}°)</span>
+          </div>
         </div>
       ) : (
         /* Clear Wind-Relative Selector for TWA mode (no confusing geographic compass wheel!) */

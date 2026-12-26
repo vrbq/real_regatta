@@ -3,6 +3,8 @@ import maplibregl, { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import { feature, mesh } from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
 import countries50m from "world-atlas/countries-50m.json";
+import type { GeoPoint, RouteWaypoint } from "../engine/navigationTools";
+import { buildIceZoneGeoJson, buildIsobarsGeoJson } from "../engine/weatherOverlay";
 import type { Boat, Checkpoint, ProjectionPoint, ScheduledOrder, TrackPoint } from "../types";
 
 interface NauticalMapProps {
@@ -15,12 +17,19 @@ interface NauticalMapProps {
   myTrack: TrackPoint[];
   projection: ProjectionPoint[];
   orders: ScheduledOrder[];
+  rulerPoints?: GeoPoint[];
+  routeWaypoints?: RouteWaypoint[];
+  showIceZone?: boolean;
+  showIsobars?: boolean;
+  weatherBounds?: { min_lat: number; max_lat: number; min_lon: number; max_lon: number };
+  weatherOffsetHours?: number;
   pickingWaypoint: boolean;
   onMapClick?: (lat: number, lon: number) => void;
   onMapReady?: (map: MapLibreMap) => void;
 }
 
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+const ICE_ZONE_DATA = buildIceZoneGeoJson();
 
 function buildGraticule(): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
@@ -204,6 +213,12 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
   myTrack,
   projection,
   orders,
+  rulerPoints = [],
+  routeWaypoints = [],
+  showIceZone = false,
+  showIsobars = false,
+  weatherBounds,
+  weatherOffsetHours = 0,
   pickingWaypoint,
   onMapClick,
   onMapReady,
@@ -211,6 +226,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const loadedRef = useRef(false);
+  const [mapLoaded, setMapLoaded] = React.useState(false);
   const pickingRef = useRef(pickingWaypoint);
   const onClickRef = useRef(onMapClick);
   pickingRef.current = pickingWaypoint;
@@ -227,8 +243,8 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       attributionControl: { compact: true },
     });
 
-    if (window.innerWidth >= 768) {
-      map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
+    if (window.innerWidth >= 1024) {
+      map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "bottom-right");
       map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
     }
 
@@ -238,7 +254,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       map.addImage("boat-me", meCanvas.getContext("2d")!.getImageData(0, 0, 40, 40));
       map.addImage("boat-other", otherCanvas.getContext("2d")!.getImageData(0, 0, 40, 40));
 
-      // Pre-register numbered gate badges (1..10) for next1 (gold), next2 (cyan), future (slate), passed (check), finish (flag)
+      // Pre-register numbered gate badges (1..10)
       const states: { key: string; bg: string; border: string; text: string }[] = [
         { key: "next1", bg: "#fbbf24", border: "#ffffff", text: "#050d1a" },
         { key: "next2", bg: "#0ea5e9", border: "#e0f2fe", text: "#ffffff" },
@@ -257,13 +273,84 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       const finCv = createGateBadgeImage("🏁", "#065f46", "#34d399", "#ffffff", 44);
       map.addImage("gate-finish", finCv.getContext("2d")!.getImageData(0, 0, 44, 44));
 
+      // Multi-waypoint route badges (W1..W12) & Ruler point badges (R1..R12)
+      for (let n = 1; n <= 12; n++) {
+        const wpCv = createGateBadgeImage(`W${n}`, "#a855f7", "#f3e8ff", "#ffffff", 40);
+        map.addImage(`route-wp-${n}`, wpCv.getContext("2d")!.getImageData(0, 0, 40, 40));
+        const rCv = createGateBadgeImage(String(n), "#0284c7", "#ffffff", "#ffffff", 36);
+        map.addImage(`ruler-pt-${n}`, rCv.getContext("2d")!.getImageData(0, 0, 36, 36));
+      }
+
+      // Pressure center badges: D (Depression / Low) & A (Anticyclone / High)
+      const lowCv = createGateBadgeImage("D", "#be123c", "#fda4af", "#ffffff", 44);
+      map.addImage("pressure-low", lowCv.getContext("2d")!.getImageData(0, 0, 44, 44));
+      const highCv = createGateBadgeImage("A", "#0369a1", "#bae6fd", "#ffffff", 44);
+      map.addImage("pressure-high", highCv.getContext("2d")!.getImageData(0, 0, 44, 44));
+
+      // Sources
+      map.addSource("isobar-lines", { type: "geojson", data: EMPTY_FC });
+      map.addSource("pressure-centers", { type: "geojson", data: EMPTY_FC });
+      map.addSource("ice-zone-poly", { type: "geojson", data: EMPTY_FC });
+      map.addSource("ice-zone-line", { type: "geojson", data: EMPTY_FC });
       map.addSource("course-gates", { type: "geojson", data: EMPTY_FC });
       map.addSource("course-marks", { type: "geojson", data: EMPTY_FC });
       map.addSource("my-track", { type: "geojson", data: EMPTY_FC });
       map.addSource("my-projection", { type: "geojson", data: EMPTY_FC });
+      map.addSource("route-chain-line", { type: "geojson", data: EMPTY_FC });
+      map.addSource("route-chain-pts", { type: "geojson", data: EMPTY_FC });
+      map.addSource("ruler-line", { type: "geojson", data: EMPTY_FC });
+      map.addSource("ruler-pts", { type: "geojson", data: EMPTY_FC });
       map.addSource("order-waypoints", { type: "geojson", data: EMPTY_FC });
       map.addSource("fleet-boats", { type: "geojson", data: EMPTY_FC });
 
+      // 1. Weather Isobars (subtle atmospheric pressure contours)
+      map.addLayer({
+        id: "isobar-lines-layer",
+        type: "line",
+        source: "isobar-lines",
+        paint: {
+          "line-color": ["case", ["get", "isLow"], "#fb7185", "#7dd3fc"],
+          "line-width": ["case", ["get", "isMajor"], 1.35, 0.8],
+          "line-opacity": 0.42,
+          "line-dasharray": [4, 2],
+        },
+      });
+
+      map.addLayer({
+        id: "pressure-centers-layer",
+        type: "symbol",
+        source: "pressure-centers",
+        layout: {
+          "icon-image": ["get", "icon"],
+          "icon-size": 0.68,
+          "icon-allow-overlap": true,
+        },
+      });
+
+      // 2. Ice Exclusion Zone (ZEA)
+      map.addLayer({
+        id: "ice-zone-poly-layer",
+        type: "fill",
+        source: "ice-zone-poly",
+        paint: {
+          "fill-color": "#e11d48",
+          "fill-opacity": 0.16,
+        },
+      });
+
+      map.addLayer({
+        id: "ice-zone-line-layer",
+        type: "line",
+        source: "ice-zone-line",
+        paint: {
+          "line-color": "#fb7185",
+          "line-width": 2.5,
+          "line-dasharray": [4, 2],
+          "line-opacity": 0.92,
+        },
+      });
+
+      // 3. Course Gates & Marks
       map.addLayer({
         id: "course-gates-layer",
         type: "line",
@@ -315,6 +402,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
         },
       });
 
+      // 4. Track & 24h Projection
       map.addLayer({
         id: "my-track-layer",
         type: "line",
@@ -338,6 +426,55 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
         },
       });
 
+      // 5. Multi-Waypoint Route Chain (purple/magenta)
+      map.addLayer({
+        id: "route-chain-line-layer",
+        type: "line",
+        source: "route-chain-line",
+        paint: {
+          "line-color": "#c084fc",
+          "line-width": 2.5,
+          "line-dasharray": [2, 2],
+          "line-opacity": 0.95,
+        },
+      });
+
+      map.addLayer({
+        id: "route-chain-pts-layer",
+        type: "symbol",
+        source: "route-chain-pts",
+        layout: {
+          "icon-image": ["get", "icon"],
+          "icon-size": 0.75,
+          "icon-allow-overlap": true,
+        },
+      });
+
+      // 6. Ruler measurement tool (bright cyan/white)
+      map.addLayer({
+        id: "ruler-line-layer",
+        type: "line",
+        source: "ruler-line",
+        paint: {
+          "line-color": "#e0f2fe",
+          "line-width": 2.5,
+          "line-dasharray": [4, 2],
+          "line-opacity": 0.95,
+        },
+      });
+
+      map.addLayer({
+        id: "ruler-pts-layer",
+        type: "symbol",
+        source: "ruler-pts",
+        layout: {
+          "icon-image": ["get", "icon"],
+          "icon-size": 0.72,
+          "icon-allow-overlap": true,
+        },
+      });
+
+      // 7. Scheduled Order Waypoints & Fleet Boats
       map.addLayer({
         id: "order-waypoints-layer",
         type: "circle",
@@ -364,6 +501,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       });
 
       loadedRef.current = true;
+      setMapLoaded(true);
       onMapReady?.(map);
     });
 
@@ -396,6 +534,33 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
     map.getCanvas().style.cursor = pickingWaypoint ? "crosshair" : "";
   }, [pickingWaypoint]);
 
+  // Sync Ice Zone & Weather Isobars
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loadedRef.current) return;
+
+    const icePolySrc = map.getSource("ice-zone-poly") as GeoJSONSource | undefined;
+    const iceLineSrc = map.getSource("ice-zone-line") as GeoJSONSource | undefined;
+    if (icePolySrc && iceLineSrc) {
+      icePolySrc.setData(showIceZone ? ICE_ZONE_DATA.polygon : EMPTY_FC);
+      iceLineSrc.setData(showIceZone ? ICE_ZONE_DATA.line : EMPTY_FC);
+    }
+
+    const isoLineSrc = map.getSource("isobar-lines") as GeoJSONSource | undefined;
+    const presCenterSrc = map.getSource("pressure-centers") as GeoJSONSource | undefined;
+    if (isoLineSrc && presCenterSrc) {
+      if (showIsobars && weatherBounds) {
+        const { lines, centers } = buildIsobarsGeoJson(weatherBounds, weatherOffsetHours);
+        isoLineSrc.setData(lines);
+        presCenterSrc.setData(centers);
+      } else {
+        isoLineSrc.setData(EMPTY_FC);
+        presCenterSrc.setData(EMPTY_FC);
+      }
+    }
+  }, [mapLoaded, showIceZone, showIsobars, weatherBounds, weatherOffsetHours]);
+
+  // Sync Course, Fleet, Track, Projection, Orders, Route Chain, and Ruler
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
@@ -473,6 +638,65 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       );
     }
 
+    // Multi-waypoint route chain
+    const myBoat = fleet.find((b) => b.id === myBoatId) || null;
+    const routeLineSrc = map.getSource("route-chain-line") as GeoJSONSource | undefined;
+    const routePtsSrc = map.getSource("route-chain-pts") as GeoJSONSource | undefined;
+    if (routeLineSrc && routePtsSrc) {
+      if (routeWaypoints.length > 0) {
+        const coords: [number, number][] = [];
+        if (myBoat) coords.push([myBoat.lon, myBoat.lat]);
+        routeWaypoints.forEach((wp) => coords.push([wp.lon, wp.lat]));
+        routeLineSrc.setData(
+          coords.length >= 2
+            ? {
+                type: "FeatureCollection",
+                features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }],
+              }
+            : EMPTY_FC
+        );
+        routePtsSrc.setData({
+          type: "FeatureCollection",
+          features: routeWaypoints.map((wp, idx) => ({
+            type: "Feature",
+            properties: { id: wp.id, icon: `route-wp-${Math.min(12, idx + 1)}` },
+            geometry: { type: "Point", coordinates: [wp.lon, wp.lat] },
+          })),
+        });
+      } else {
+        routeLineSrc.setData(EMPTY_FC);
+        routePtsSrc.setData(EMPTY_FC);
+      }
+    }
+
+    // Ruler points & line
+    const rulerLineSrc = map.getSource("ruler-line") as GeoJSONSource | undefined;
+    const rulerPtsSrc = map.getSource("ruler-pts") as GeoJSONSource | undefined;
+    if (rulerLineSrc && rulerPtsSrc) {
+      if (rulerPoints.length > 0) {
+        const coords = rulerPoints.map((p) => [p.lon, p.lat]);
+        rulerLineSrc.setData(
+          coords.length >= 2
+            ? {
+                type: "FeatureCollection",
+                features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }],
+              }
+            : EMPTY_FC
+        );
+        rulerPtsSrc.setData({
+          type: "FeatureCollection",
+          features: rulerPoints.map((p, idx) => ({
+            type: "Feature",
+            properties: { idx: idx + 1, icon: `ruler-pt-${Math.min(12, idx + 1)}` },
+            geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+          })),
+        });
+      } else {
+        rulerLineSrc.setData(EMPTY_FC);
+        rulerPtsSrc.setData(EMPTY_FC);
+      }
+    }
+
     const wpSrc = map.getSource("order-waypoints") as GeoJSONSource | undefined;
     if (wpSrc) {
       const wpFeatures: GeoJSON.Feature[] = orders
@@ -499,7 +723,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       }));
       fleetSrc.setData({ type: "FeatureCollection", features: boatFeatures });
     }
-  }, [checkpoints, nextCheckpointIdx, fleet, myBoatId, myTrack, projection, orders]);
+  }, [mapLoaded, checkpoints, nextCheckpointIdx, fleet, myBoatId, myTrack, projection, orders, rulerPoints, routeWaypoints]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 };

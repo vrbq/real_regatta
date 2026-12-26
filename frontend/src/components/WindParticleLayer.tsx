@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
+import { computeWindAt } from "../engine/sailing";
 import { weatherApi } from "../services/api";
 import type { WeatherGrid } from "../types";
 
@@ -128,7 +129,40 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
           gridRef.current = g;
         }
       } catch {
-        // Keep previous grid on transient error
+        // Fallback to local synoptic U/V model so particles always animate cleanly
+        if (!isDisposed) {
+          const nx = 24;
+          const ny = 18;
+          const uRows: number[][] = [];
+          const vRows: number[][] = [];
+          for (let j = 0; j < ny; j++) {
+            const lat = minLat + ((maxLat - minLat) * j) / Math.max(1, ny - 1);
+            const uRow: number[] = [];
+            const vRow: number[] = [];
+            for (let i = 0; i < nx; i++) {
+              const lon = minLon + ((maxLon - minLon) * i) / Math.max(1, nx - 1);
+              const w = computeWindAt(lat, lon, offsetRef.current);
+              uRow.push(Number(w.u.toFixed(2)));
+              vRow.push(Number(w.v.toFixed(2)));
+            }
+            uRows.push(uRow);
+            vRows.push(vRow);
+          }
+          gridRef.current = {
+            source: "synoptic-local",
+            offset_hours: offsetRef.current,
+            max_offset_hours: 120,
+            timestamp: new Date(Date.now() + offsetRef.current * 3600_000).toISOString(),
+            min_lat: minLat,
+            max_lat: maxLat,
+            min_lon: minLon,
+            max_lon: maxLon,
+            nx,
+            ny,
+            u: uRows,
+            v: vRows,
+          };
+        }
       }
     };
 

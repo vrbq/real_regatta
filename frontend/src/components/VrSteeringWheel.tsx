@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Lock, Sailboat, Unlock } from "lucide-react";
-import { SAIL_INFO } from "../engine/sailing";
+import { computePolarData, computeSignedTwa, SAIL_INFO } from "../engine/sailing";
 import type { Boat } from "../types";
 
 interface VrSteeringWheelProps {
   boat: Boat;
+  boatClass?: string;
   compact?: boolean;
   onUpdateControl: (payload: {
     mode?: "HDG" | "TWA";
@@ -25,8 +26,22 @@ function clampTwa(v: number): number {
   return Math.max(-180, Math.min(180, v));
 }
 
+function polarToCartesian(cx: number, cy: number, r: number, deg: number): { x: number; y: number } {
+  const rad = (deg * Math.PI) / 180;
+  return { x: cx + r * Math.sin(rad), y: cy - r * Math.cos(rad) };
+}
+
+function describeCompassArc(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
+  const s = polarToCartesian(cx, cy, r, startDeg);
+  const e = polarToCartesian(cx, cy, r, endDeg);
+  const span = wrap360(endDeg - startDeg);
+  const largeArc = span > 180 ? 1 : 0;
+  return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
+}
+
 export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
   boat,
+  boatClass = "class40",
   compact = false,
   onUpdateControl,
   onPreviewHeading,
@@ -44,6 +59,24 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
       setLiveHeading(boat.heading);
     }
   }, [boat.heading]);
+
+  const vmgAngles = useMemo(() => {
+    const p = computePolarData(boatClass, Math.max(4, Math.round(boat.tws)), boat.twa, boat.speed);
+    return {
+      up: p.vmg_upwind.twa,
+      down: p.vmg_downwind.twa,
+    };
+  }, [boatClass, Math.round(boat.tws)]);
+
+  const liveAbsTwa = Math.abs(computeSignedTwa(liveHeading, boat.twd));
+  const headingZone: "nogo" | "vmg-up" | "vmg-down" | null =
+    liveAbsTwa < 32
+      ? "nogo"
+      : Math.abs(liveAbsTwa - vmgAngles.up) <= 4.5
+        ? "vmg-up"
+        : Math.abs(liveAbsTwa - vmgAngles.down) <= 4.5
+          ? "vmg-down"
+          : null;
 
   const pointerAngle = (clientX: number, clientY: number): number => {
     const svg = svgRef.current;
@@ -116,29 +149,60 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
     ticks.push({ deg, isMajor, isMid });
   }
 
+  // Arcs relative to true wind direction on the rotating ring
+  const twd = boat.twd;
+  const noGoArc = describeCompassArc(100, 100, 74, twd - 32, twd + 32);
+  const vmgUpStbd = describeCompassArc(100, 100, 74, twd - vmgAngles.up - 6, twd - vmgAngles.up + 6);
+  const vmgUpPort = describeCompassArc(100, 100, 74, twd + vmgAngles.up - 6, twd + vmgAngles.up + 6);
+  const vmgDnStbd = describeCompassArc(100, 100, 74, twd - vmgAngles.down - 6, twd - vmgAngles.down + 6);
+  const vmgDnPort = describeCompassArc(100, 100, 74, twd + vmgAngles.down - 6, twd + vmgAngles.down + 6);
+  const vmgDots = [
+    { deg: twd - vmgAngles.up, color: "#34d399" },
+    { deg: twd + vmgAngles.up, color: "#34d399" },
+    { deg: twd - vmgAngles.down, color: "#fbbf24" },
+    { deg: twd + vmgAngles.down, color: "#fbbf24" },
+  ];
+
   return (
     <div className="pointer-events-none flex items-end gap-2">
       {/* Circular VR Compass Wheel */}
       <div className="pointer-events-auto relative flex flex-col items-center">
-        {/* Heading pill above wheel (like VR's 247° badge) */}
-        <div className="mb-1 flex items-center gap-1 rounded-lg border border-cyan-500/35 bg-ocean-950/90 px-2 py-0.5 font-mono text-xs font-extrabold text-white shadow-lg backdrop-blur-md">
-          <button
-            type="button"
-            onClick={() => nudge(-5)}
-            aria-label="Cap -5 degrés"
-            className="px-1 text-cyan-300 active:scale-90"
-          >
-            ‹
-          </button>
-          <span>{Math.round(liveHeading)}°</span>
-          <button
-            type="button"
-            onClick={() => nudge(5)}
-            aria-label="Cap +5 degrés"
-            className="px-1 text-cyan-300 active:scale-90"
-          >
-            ›
-          </button>
+        {/* Heading pill + live VMG / No-Go indicator above wheel */}
+        <div className="mb-1 flex items-center gap-1">
+          <div className="flex items-center gap-1 rounded-lg border border-cyan-500/35 bg-ocean-950/90 px-2 py-0.5 font-mono text-xs font-extrabold text-white shadow-lg backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => nudge(-5)}
+              aria-label="Cap -5 degrés"
+              className="px-1 text-cyan-300 active:scale-90"
+            >
+              ‹
+            </button>
+            <span>{Math.round(liveHeading)}°</span>
+            <button
+              type="button"
+              onClick={() => nudge(5)}
+              aria-label="Cap +5 degrés"
+              className="px-1 text-cyan-300 active:scale-90"
+            >
+              ›
+            </button>
+          </div>
+          {headingZone === "nogo" && (
+            <span className="rounded-md bg-rose-500/90 px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow">
+              FACE VENT
+            </span>
+          )}
+          {headingZone === "vmg-up" && (
+            <span className="rounded-md bg-emerald-500/90 px-1.5 py-0.5 text-[9px] font-extrabold text-ocean-950 shadow">
+              VMG ▲
+            </span>
+          )}
+          {headingZone === "vmg-down" && (
+            <span className="rounded-md bg-amber-400/95 px-1.5 py-0.5 text-[9px] font-extrabold text-ocean-950 shadow">
+              VMG ▼
+            </span>
+          )}
         </div>
 
         <div className={`relative ${wheelSizeClass}`}>
@@ -170,6 +234,27 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
 
             {/* Rotating compass dial (-liveHeading so current heading is always at TOP!) */}
             <g transform={`rotate(${-liveHeading} 100 100)`}>
+              {/* No-Go Zone (Red) */}
+              <path
+                d={noGoArc}
+                fill="none"
+                stroke="#f43f5e"
+                strokeWidth="26"
+                strokeOpacity="0.34"
+              />
+              {/* Optimal VMG Upwind bands (Emerald) */}
+              <path d={vmgUpStbd} fill="none" stroke="#34d399" strokeWidth="14" strokeOpacity="0.52" strokeLinecap="round" />
+              <path d={vmgUpPort} fill="none" stroke="#34d399" strokeWidth="14" strokeOpacity="0.52" strokeLinecap="round" />
+              {/* Optimal VMG Downwind bands (Amber) */}
+              <path d={vmgDnStbd} fill="none" stroke="#fbbf24" strokeWidth="14" strokeOpacity="0.52" strokeLinecap="round" />
+              <path d={vmgDnPort} fill="none" stroke="#fbbf24" strokeWidth="14" strokeOpacity="0.52" strokeLinecap="round" />
+
+              {/* Exact VMG optimal dots */}
+              {vmgDots.map((d, idx) => {
+                const pt = polarToCartesian(100, 100, 62, d.deg);
+                return <circle key={idx} cx={pt.x} cy={pt.y} r="3.2" fill={d.color} stroke="#050d1a" strokeWidth="1" />;
+              })}
+
               {ticks.map(({ deg, isMajor, isMid }) => (
                 <g key={deg} transform={`rotate(${deg} 100 100)`}>
                   <line
