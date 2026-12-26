@@ -27,13 +27,15 @@ import { NauticalMap } from "./components/NauticalMap";
 import { OrdersPanel } from "./components/OrdersPanel";
 import { PolarChart } from "./components/PolarChart";
 import { TutorialHudBanner } from "./components/TutorialHudBanner";
-import { WeatherTimeline } from "./components/WeatherTimeline";
+import { VrSteeringWheel } from "./components/VrSteeringWheel";
+import { VrWindForecastStrip } from "./components/VrWindForecastStrip";
 import { WindParticleLayer } from "./components/WindParticleLayer";
 import { loadTutorialPlayerScores, TUTORIAL_RACE } from "./engine/tutorialMission";
 import { useFirebaseAuth } from "./hooks/useFirebaseAuth";
 import { useFirestoreRace } from "./hooks/useFirestoreRace";
 import { useSoloRaces } from "./hooks/useSoloRaces";
 import { useTutorialMission } from "./hooks/useTutorialMission";
+import { useViewportLayout } from "./hooks/useViewportLayout";
 
 type ViewMode = "menu" | "online" | "solo" | "tutorial";
 type PanelTab = "helm" | "polar" | "orders" | "fleet";
@@ -50,6 +52,11 @@ function formatSoloClock(simTimeMs: number, simStartMs: number): string {
 export const App: React.FC = () => {
   const { user, loading, authError, needsBrowserFallback, signInWithGoogle, logout } =
     useFirebaseAuth();
+
+  const layout = useViewportLayout();
+  const isDesktop = layout === "desktop";
+  const isLandscapeMobile = layout === "landscape-mobile";
+  const isPortraitMobile = layout === "portrait-mobile";
 
   const online = useFirestoreRace(user, signInWithGoogle);
 
@@ -406,7 +413,7 @@ export const App: React.FC = () => {
         />
       </div>
 
-      {/* Tutorial Guided HUD (starts compact on mobile!) */}
+      {/* Tutorial Guided HUD */}
       {viewMode === "tutorial" && (
         <TutorialHudBanner
           stepIndex={tutorial.stepIndex}
@@ -428,25 +435,33 @@ export const App: React.FC = () => {
 
       {/* Solo Mode Speed Control Bar */}
       {viewMode === "solo" && solo.activeState && (
-        <div className="pointer-events-auto absolute left-2.5 right-2.5 top-[60px] z-20 flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border border-sky-400/40 bg-ocean-950/90 px-3 py-1.5 shadow-2xl backdrop-blur-md md:left-auto md:right-14 md:top-20 md:w-auto">
-          <span className="font-mono text-xs font-bold text-sky-300">
+        <div
+          className={`pointer-events-auto absolute z-20 flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border border-sky-400/40 bg-ocean-950/90 px-2.5 py-1.5 shadow-2xl backdrop-blur-md ${
+            isDesktop
+              ? "right-16 top-20"
+              : isLandscapeMobile
+                ? "left-1/2 top-2 -translate-x-1/2"
+                : "left-2.5 right-16 top-[58px]"
+          }`}
+        >
+          <span className="font-mono text-[11px] font-bold text-sky-300">
             {formatSoloClock(solo.activeState.simTimeMs, solo.activeState.simStartMs)}
           </span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={solo.togglePause}
-              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-slate-700 bg-ocean-900 text-slate-200"
+              className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-slate-700 bg-ocean-900 text-slate-200"
               title={solo.activeState.paused ? "Reprendre" : "Pause"}
             >
-              {solo.activeState.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              {solo.activeState.paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
             </button>
             {[1, 10, 60, 180].map((mult) => (
               <button
                 key={mult}
                 type="button"
                 onClick={() => solo.setSpeedMultiplier(mult)}
-                className={`min-h-[34px] rounded-lg px-2 font-mono text-[11px] font-bold ${
+                className={`min-h-[32px] rounded-lg px-1.5 font-mono text-[10px] font-bold ${
                   !solo.activeState?.paused && solo.activeState?.speedMultiplier === mult
                     ? "bg-sky-400 text-ocean-950"
                     : "border border-slate-700 bg-ocean-900 text-slate-300"
@@ -458,7 +473,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={solo.fastForward30m}
-              className="flex min-h-[34px] items-center gap-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 font-mono text-[11px] font-bold text-amber-200"
+              className="flex min-h-[32px] items-center gap-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 font-mono text-[10px] font-bold text-amber-200"
             >
               <FastForward className="h-3 w-3" /> +30m
             </button>
@@ -473,301 +488,392 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* MOBILE TOP TELEMETRY BAR (< 768px) — Virtual Regatta clean single-strip HUD */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-1.5 p-2 md:hidden">
-        <button
-          type="button"
-          onClick={() => setViewMode("menu")}
-          aria-label="Menu principal"
-          className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-500/35 bg-ocean-950/90 text-cyan-300 shadow-lg backdrop-blur-md"
-        >
-          <Home className="h-4 w-4" />
-        </button>
-
-        {/* Live VR Telemetry Pill */}
-        <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-around gap-1 rounded-xl border border-slate-800 bg-ocean-950/90 px-2 py-1.5 font-mono shadow-lg backdrop-blur-md">
-          <div className="text-center">
-            <div className="text-[9px] uppercase text-slate-400">Vit</div>
-            <div className="text-xs font-extrabold text-cyan-300">
-              {displayBoat ? `${displayBoat.speed.toFixed(1)}` : "--"}
-              <span className="text-[9px] font-normal">kt</span>
-            </div>
-          </div>
-          <div className="h-5 w-px bg-slate-800" />
-          <div className="text-center">
-            <div className="text-[9px] uppercase text-slate-400">Vent</div>
-            <div className="text-xs font-bold text-sky-300">
-              {displayBoat ? `${Math.round(displayBoat.tws)}kt/${Math.round(displayBoat.twd)}°` : "--"}
-            </div>
-          </div>
-          <div className="h-5 w-px bg-slate-800" />
-          <div className="text-center">
-            <div className="text-[9px] uppercase text-slate-400">DTF</div>
-            <div className="text-xs font-bold text-emerald-300">
-              {displayBoat ? `${Math.round(displayBoat.dtf_nm)}NM` : "--"}
-            </div>
-          </div>
-        </div>
-
-        {/* Clean overflow menu button (no more 6 crowded buttons!) */}
-        <div className="pointer-events-auto relative shrink-0">
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label="Options de course"
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-700/80 bg-ocean-950/90 text-slate-200 shadow-lg backdrop-blur-md"
-          >
-            <MoreVertical className="h-4 w-4" />
-          </button>
-
-          {mobileMenuOpen && (
-            <div className="absolute right-0 top-12 w-52 space-y-1 rounded-2xl border border-cyan-500/30 bg-ocean-950/98 p-2 shadow-2xl backdrop-blur-md">
-              <div className="border-b border-slate-800 px-2 py-1.5">
-                <div className="truncate text-xs font-bold text-white">{displayRace.name}</div>
-                <div className="truncate text-[10px] text-cyan-300">{modeSubtitle}</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setGlossaryOpen(true);
-                }}
-                className="flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-slate-200 hover:bg-ocean-900"
-              >
-                <BookOpen className="h-4 w-4 text-cyan-400" /> Glossaire nautique
-              </button>
-              {displayBoat && (
-                <button
-                  type="button"
-                  onClick={() => void handleStopCurrentRace()}
-                  className="flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/15"
-                >
-                  <Square className="h-4 w-4" /> Arrêter cette course
-                </button>
-              )}
-              {user ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    void logout();
-                  }}
-                  className="flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-slate-300 hover:bg-ocean-900"
-                >
-                  <LogOut className="h-4 w-4" /> Déconnexion
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    void signInWithGoogle();
-                  }}
-                  className="flex min-h-[42px] w-full items-center gap-2 rounded-xl bg-cyan-500/20 px-2.5 text-xs font-bold text-cyan-200"
-                >
-                  <LogIn className="h-4 w-4" /> Sign in with Google
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </header>
-
-      {/* Mobile Floating Recenter Button on Right Edge (VR style) */}
-      {displayBoat && mobilePanel === "none" && (
-        <button
-          type="button"
-          onClick={() => focusCoords(displayBoat.lat, displayBoat.lon)}
-          aria-label="Centrer sur mon bateau"
-          className="pointer-events-auto fixed bottom-[82px] right-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-cyan-500/40 bg-ocean-950/90 text-cyan-300 shadow-xl backdrop-blur-md active:scale-95 md:hidden"
-        >
-          <Crosshair className="h-5 w-5" />
-        </button>
-      )}
-
-      {/* DESKTOP TOP HEADER (>= 768px) */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-20 hidden items-center justify-between gap-2 p-4 md:flex">
-        <div className="pointer-events-auto flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setViewMode("menu")}
-            title="Retour au menu principal"
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-cyan-500/35 bg-ocean-950/90 px-3 text-xs font-bold text-cyan-300 shadow-xl backdrop-blur-md transition hover:border-cyan-400 hover:bg-cyan-500/15"
-          >
-            <Home className="h-4 w-4" />
-            <span>Menu</span>
-          </button>
-
-          <div className="min-w-0 rounded-2xl border border-slate-800 bg-ocean-950/88 px-3 py-1.5 shadow-xl backdrop-blur-md">
-            <div className="truncate text-sm font-bold leading-tight text-white">
-              {displayRace.name}
-            </div>
-            <div className="truncate text-[10px] text-cyan-300">{modeSubtitle}</div>
-          </div>
-        </div>
-
-        {displayBoat && (
-          <div className="pointer-events-auto hidden items-center gap-4 rounded-2xl border border-slate-800 bg-ocean-950/88 px-4 py-2 font-mono text-xs shadow-xl backdrop-blur-md xl:flex">
-            <span>
-              <span className="text-slate-400">CAP </span>
-              <strong className="text-white">{Math.round(displayBoat.heading)}°</strong>
-            </span>
-            <span>
-              <span className="text-slate-400">TWA </span>
-              <strong className="text-amber-300">{Math.round(displayBoat.twa)}°</strong>
-            </span>
-            <span>
-              <span className="text-slate-400">VIT </span>
-              <strong className="text-cyan-300">{displayBoat.speed.toFixed(1)} kt</strong>
-            </span>
-            <span>
-              <span className="text-slate-400">VENT </span>
-              <strong className="text-sky-300">{displayBoat.tws.toFixed(1)} kt</strong>
-            </span>
-            <span>
-              <span className="text-slate-400">DTF </span>
-              <strong className="text-emerald-300">{displayBoat.dtf_nm.toFixed(1)} NM</strong>
-            </span>
-          </div>
-        )}
-
-        <div className="pointer-events-auto flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setGlossaryOpen(true)}
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-cyan-300 shadow-lg backdrop-blur-md hover:border-cyan-400"
-          >
-            <BookOpen className="h-4 w-4" />
-            <span>Glossaire</span>
-          </button>
-
-          {displayBoat && (
-            <button
-              type="button"
-              onClick={() => focusCoords(displayBoat.lat, displayBoat.lon)}
-              title="Centrer sur mon bateau"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-700/80 bg-ocean-950/88 text-cyan-300 shadow-lg backdrop-blur-md hover:border-cyan-400"
-            >
-              <Crosshair className="h-4 w-4" />
-            </button>
-          )}
-
-          {displayBoat &&
-            (confirmStopInGame ? (
-              <div className="flex items-center gap-1 rounded-xl border border-rose-500/60 bg-ocean-950/95 p-1 shadow-xl">
-                <button
-                  type="button"
-                  onClick={() => void handleStopCurrentRace()}
-                  className="min-h-[36px] rounded-lg bg-rose-500 px-2.5 text-[11px] font-bold text-white hover:bg-rose-400"
-                >
-                  Arrêter !
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmStopInGame(false)}
-                  className="min-h-[36px] rounded-lg px-2 text-[11px] text-slate-300 hover:text-white"
-                >
-                  Non
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmStopInGame(true)}
-                className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-rose-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-rose-300 shadow-lg backdrop-blur-md hover:bg-rose-500/20"
-              >
-                <Square className="h-3.5 w-3.5" />
-                <span>Arrêter</span>
-              </button>
-            ))}
-
-          {user ? (
-            <button
-              type="button"
-              onClick={() => void logout()}
-              title="Déconnexion"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-700/80 bg-ocean-950/88 text-slate-300 shadow-lg backdrop-blur-md hover:border-rose-400/50 hover:text-white"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void signInWithGoogle()}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-ocean-950 shadow-lg hover:bg-cyan-400"
-            >
-              <LogIn className="h-4 w-4" />
-              <span>Google</span>
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Desktop Side Panel (>= 768px) */}
-      <aside className="pointer-events-auto absolute bottom-4 left-4 top-20 z-20 hidden w-[336px] flex-col overflow-hidden rounded-2xl border border-cyan-500/20 bg-ocean-950/90 shadow-2xl backdrop-blur-md md:flex">
-        <div className="grid grid-cols-4 border-b border-slate-800 bg-ocean-900/60 p-1">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
-                activeTab === t.id
-                  ? "bg-cyan-500/20 text-cyan-300"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {t.icon}
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-3.5">{renderDesktopPanelContent()}</div>
-      </aside>
-
-      {/* Weather Timeline Bar (Online & Solo modes; hidden on mobile when a bottom panel is open) */}
+      {/* RIGHT-SIDE VERTICAL WIND FORECAST STRIP (Virtual Regatta style — Portrait, Landscape & Desktop!) */}
       {viewMode !== "tutorial" && (
         <div
-          className={`pointer-events-none absolute left-2.5 right-14 z-20 transition-all md:bottom-4 md:left-[368px] md:right-4 md:max-w-md ${
-            mobilePanel !== "none" ? "hidden md:block" : "bottom-[76px]"
+          className={`pointer-events-none fixed right-2 z-20 ${
+            isLandscapeMobile
+              ? "top-1/2 -translate-y-1/2"
+              : isPortraitMobile
+                ? "top-[114px]"
+                : "right-3 top-1/2 -translate-y-1/2"
           }`}
         >
-          <WeatherTimeline
+          <VrWindForecastStrip
             offsetHours={weatherOffsetHours}
-            onChange={setWeatherOffsetHours}
             windVisible={windVisible}
+            onChangeOffset={setWeatherOffsetHours}
             onToggleWind={() => setWindVisible((v) => !v)}
           />
         </div>
       )}
 
-      {/* VR-Style Mobile Bottom Navigation Dock (< 768px) */}
-      <MobileNavDock
-        boat={displayBoat}
-        boatClass={displayRace.boat_class}
-        fleet={displayFleet}
-        totalCheckpoints={displayRace.checkpoints.length}
-        polar={displayPolar}
-        orders={displayOrders}
-        isOnlineMode={viewMode === "online"}
-        pickingWaypoint={pickingWaypoint}
-        pickedCoords={pickedCoords}
-        activePanel={mobilePanel}
-        onChangePanel={setMobilePanel}
-        onUpdateControl={activeUpdateControl}
-        onStartPickWaypoint={() => setPickingWaypoint(true)}
-        onCreateOrder={async (payload) => {
-          await online.createOrder(payload);
-          setPickingWaypoint(false);
-          setPickedCoords(null);
-        }}
-        onDeleteOrder={online.deleteOrder}
-        onFocusBoat={(b) => focusCoords(b.lat, b.lon)}
-        onJoinOnline={
-          viewMode === "online" ? () => void online.joinRace(online.activeRace.id) : undefined
-        }
-      />
+      {/* ===================================================================== */}
+      {/* COMPACT MOBILE HUD (BOTH PORTRAIT & LANDSCAPE!)                       */}
+      {/* ===================================================================== */}
+      {!isDesktop && (
+        <>
+          {/* Top Bar */}
+          <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-1.5 p-2">
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setViewMode("menu")}
+                aria-label="Menu principal"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-500/35 bg-ocean-950/90 text-cyan-300 shadow-lg backdrop-blur-md"
+              >
+                <Home className="h-4 w-4" />
+              </button>
+
+              {isLandscapeMobile && (
+                <div className="rounded-xl border border-slate-800 bg-ocean-950/88 px-2.5 py-1 shadow-lg backdrop-blur-md">
+                  <div className="max-w-[160px] truncate text-xs font-bold text-white">
+                    {displayRace.name}
+                  </div>
+                  <div className="font-mono text-[10px] text-emerald-300">
+                    {displayBoat ? `DTF ${Math.round(displayBoat.dtf_nm)} NM` : modeSubtitle}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Portrait Top Telemetry Strip */}
+            {isPortraitMobile && (
+              <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-around gap-1 rounded-xl border border-slate-800 bg-ocean-950/90 px-2 py-1 font-mono shadow-lg backdrop-blur-md">
+                <div className="text-center">
+                  <div className="text-[9px] uppercase text-slate-400">Vit</div>
+                  <div className="text-xs font-extrabold text-cyan-300">
+                    {displayBoat ? `${displayBoat.speed.toFixed(1)}` : "--"}
+                    <span className="text-[9px] font-normal">kt</span>
+                  </div>
+                </div>
+                <div className="h-5 w-px bg-slate-800" />
+                <div className="text-center">
+                  <div className="text-[9px] uppercase text-slate-400">Vent</div>
+                  <div className="text-xs font-bold text-sky-300">
+                    {displayBoat ? `${Math.round(displayBoat.tws)}kt/${Math.round(displayBoat.twd)}°` : "--"}
+                  </div>
+                </div>
+                <div className="h-5 w-px bg-slate-800" />
+                <div className="text-center">
+                  <div className="text-[9px] uppercase text-slate-400">DTF</div>
+                  <div className="text-xs font-bold text-emerald-300">
+                    {displayBoat ? `${Math.round(displayBoat.dtf_nm)}NM` : "--"}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Right controls: Landscape quick pills + Overflow menu */}
+            <div className="pointer-events-auto relative flex shrink-0 items-center gap-1.5">
+              {isLandscapeMobile && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setMobilePanel(mobilePanel === "polar" ? "none" : "polar")}
+                    title="Polaire"
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-lg backdrop-blur-md ${
+                      mobilePanel === "polar"
+                        ? "border-cyan-400 bg-cyan-500 text-ocean-950"
+                        : "border-slate-700/80 bg-ocean-950/90 text-cyan-300"
+                    }`}
+                  >
+                    <Activity className="h-4 w-4" />
+                  </button>
+                  {viewMode === "online" && (
+                    <button
+                      type="button"
+                      onClick={() => setMobilePanel(mobilePanel === "orders" ? "none" : "orders")}
+                      title="Ordres programmés"
+                      className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-lg backdrop-blur-md ${
+                        mobilePanel === "orders"
+                          ? "border-cyan-400 bg-cyan-500 text-ocean-950"
+                          : "border-slate-700/80 bg-ocean-950/90 text-cyan-300"
+                      }`}
+                    >
+                      <Clock className="h-4 w-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMobilePanel(mobilePanel === "fleet" ? "none" : "fleet")}
+                    title="Classement / Flotte"
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-lg backdrop-blur-md ${
+                      mobilePanel === "fleet"
+                        ? "border-cyan-400 bg-cyan-500 text-ocean-950"
+                        : "border-slate-700/80 bg-ocean-950/90 text-amber-300"
+                    }`}
+                  >
+                    <Trophy className="h-4 w-4" />
+                  </button>
+                </>
+              )}
+
+              {displayBoat && (
+                <button
+                  type="button"
+                  onClick={() => focusCoords(displayBoat.lat, displayBoat.lon)}
+                  aria-label="Centrer sur mon bateau"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700/80 bg-ocean-950/90 text-cyan-300 shadow-lg backdrop-blur-md"
+                >
+                  <Crosshair className="h-4 w-4" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-label="Options de course"
+                className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700/80 bg-ocean-950/90 text-slate-200 shadow-lg backdrop-blur-md"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+
+              {mobileMenuOpen && (
+                <div className="absolute right-0 top-12 w-52 space-y-1 rounded-2xl border border-cyan-500/30 bg-ocean-950/98 p-2 shadow-2xl backdrop-blur-md">
+                  <div className="border-b border-slate-800 px-2 py-1.5">
+                    <div className="truncate text-xs font-bold text-white">{displayRace.name}</div>
+                    <div className="truncate text-[10px] text-cyan-300">{modeSubtitle}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setGlossaryOpen(true);
+                    }}
+                    className="flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-slate-200 hover:bg-ocean-900"
+                  >
+                    <BookOpen className="h-4 w-4 text-cyan-400" /> Glossaire nautique
+                  </button>
+                  {displayBoat && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStopCurrentRace()}
+                      className="flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/15"
+                    >
+                      <Square className="h-4 w-4" /> Arrêter cette course
+                    </button>
+                  )}
+                  {user ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        void logout();
+                      }}
+                      className="flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-slate-300 hover:bg-ocean-900"
+                    >
+                      <LogOut className="h-4 w-4" /> Déconnexion
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        void signInWithGoogle();
+                      }}
+                      className="flex min-h-[42px] w-full items-center gap-2 rounded-xl bg-cyan-500/20 px-2.5 text-xs font-bold text-cyan-200"
+                    >
+                      <LogIn className="h-4 w-4" /> Sign in with Google
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </header>
+
+          {/* VR CIRCULAR STEERING WHEEL (Bottom-Left in BOTH Portrait & Landscape when no sheet hides it!) */}
+          {displayBoat && mobilePanel === "none" && (
+            <div
+              className={`pointer-events-none fixed left-2 z-20 ${
+                isLandscapeMobile ? "bottom-2" : "bottom-[72px]"
+              }`}
+            >
+              <VrSteeringWheel
+                boat={displayBoat}
+                compact={isLandscapeMobile}
+                onUpdateControl={activeUpdateControl}
+                onOpenSails={() => setMobilePanel("sails")}
+                onOpenTwaSheet={() => setMobilePanel("steer")}
+              />
+            </div>
+          )}
+
+          {/* Mobile Navigation Dock (Bottom bar in Portrait, floating sheets only in Landscape) */}
+          <MobileNavDock
+            boat={displayBoat}
+            boatClass={displayRace.boat_class}
+            fleet={displayFleet}
+            totalCheckpoints={displayRace.checkpoints.length}
+            polar={displayPolar}
+            orders={displayOrders}
+            isOnlineMode={viewMode === "online"}
+            pickingWaypoint={pickingWaypoint}
+            pickedCoords={pickedCoords}
+            activePanel={mobilePanel}
+            onChangePanel={setMobilePanel}
+            onUpdateControl={activeUpdateControl}
+            onStartPickWaypoint={() => setPickingWaypoint(true)}
+            onCreateOrder={async (payload) => {
+              await online.createOrder(payload);
+              setPickingWaypoint(false);
+              setPickedCoords(null);
+            }}
+            onDeleteOrder={online.deleteOrder}
+            onFocusBoat={(b) => focusCoords(b.lat, b.lon)}
+            onJoinOnline={
+              viewMode === "online" ? () => void online.joinRace(online.activeRace.id) : undefined
+            }
+            hideBottomBar={isLandscapeMobile}
+          />
+        </>
+      )}
+
+      {/* ===================================================================== */}
+      {/* DESKTOP HUD (>= 1024px wide & >= 560px tall)                          */}
+      {/* ===================================================================== */}
+      {isDesktop && (
+        <>
+          <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 p-4">
+            <div className="pointer-events-auto flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setViewMode("menu")}
+                title="Retour au menu principal"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-cyan-500/35 bg-ocean-950/90 px-3 text-xs font-bold text-cyan-300 shadow-xl backdrop-blur-md transition hover:border-cyan-400 hover:bg-cyan-500/15"
+              >
+                <Home className="h-4 w-4" />
+                <span>Menu</span>
+              </button>
+
+              <div className="min-w-0 rounded-2xl border border-slate-800 bg-ocean-950/88 px-3 py-1.5 shadow-xl backdrop-blur-md">
+                <div className="truncate text-sm font-bold leading-tight text-white">
+                  {displayRace.name}
+                </div>
+                <div className="truncate text-[10px] text-cyan-300">{modeSubtitle}</div>
+              </div>
+            </div>
+
+            {displayBoat && (
+              <div className="pointer-events-auto hidden items-center gap-4 rounded-2xl border border-slate-800 bg-ocean-950/88 px-4 py-2 font-mono text-xs shadow-xl backdrop-blur-md xl:flex">
+                <span>
+                  <span className="text-slate-400">CAP </span>
+                  <strong className="text-white">{Math.round(displayBoat.heading)}°</strong>
+                </span>
+                <span>
+                  <span className="text-slate-400">TWA </span>
+                  <strong className="text-amber-300">{Math.round(displayBoat.twa)}°</strong>
+                </span>
+                <span>
+                  <span className="text-slate-400">VIT </span>
+                  <strong className="text-cyan-300">{displayBoat.speed.toFixed(1)} kt</strong>
+                </span>
+                <span>
+                  <span className="text-slate-400">VENT </span>
+                  <strong className="text-sky-300">{displayBoat.tws.toFixed(1)} kt</strong>
+                </span>
+                <span>
+                  <span className="text-slate-400">DTF </span>
+                  <strong className="text-emerald-300">{displayBoat.dtf_nm.toFixed(1)} NM</strong>
+                </span>
+              </div>
+            )}
+
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setGlossaryOpen(true)}
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-cyan-300 shadow-lg backdrop-blur-md hover:border-cyan-400"
+              >
+                <BookOpen className="h-4 w-4" />
+                <span>Glossaire</span>
+              </button>
+
+              {displayBoat && (
+                <button
+                  type="button"
+                  onClick={() => focusCoords(displayBoat.lat, displayBoat.lon)}
+                  title="Centrer sur mon bateau"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-700/80 bg-ocean-950/88 text-cyan-300 shadow-lg backdrop-blur-md hover:border-cyan-400"
+                >
+                  <Crosshair className="h-4 w-4" />
+                </button>
+              )}
+
+              {displayBoat &&
+                (confirmStopInGame ? (
+                  <div className="flex items-center gap-1 rounded-xl border border-rose-500/60 bg-ocean-950/95 p-1 shadow-xl">
+                    <button
+                      type="button"
+                      onClick={() => void handleStopCurrentRace()}
+                      className="min-h-[36px] rounded-lg bg-rose-500 px-2.5 text-[11px] font-bold text-white hover:bg-rose-400"
+                    >
+                      Arrêter !
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmStopInGame(false)}
+                      className="min-h-[36px] rounded-lg px-2 text-[11px] text-slate-300 hover:text-white"
+                    >
+                      Non
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmStopInGame(true)}
+                    className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-rose-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-rose-300 shadow-lg backdrop-blur-md hover:bg-rose-500/20"
+                  >
+                    <Square className="h-3.5 w-3.5" />
+                    <span>Arrêter</span>
+                  </button>
+                ))}
+
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  title="Déconnexion"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-700/80 bg-ocean-950/88 text-slate-300 shadow-lg backdrop-blur-md hover:border-rose-400/50 hover:text-white"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle()}
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-ocean-950 shadow-lg hover:bg-cyan-400"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span>Google</span>
+                </button>
+              )}
+            </div>
+          </header>
+
+          <aside className="pointer-events-auto absolute bottom-4 left-4 top-20 z-20 flex w-[336px] flex-col overflow-hidden rounded-2xl border border-cyan-500/20 bg-ocean-950/90 shadow-2xl backdrop-blur-md">
+            <div className="grid grid-cols-4 border-b border-slate-800 bg-ocean-900/60 p-1">
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
+                    activeTab === t.id
+                      ? "bg-cyan-500/20 text-cyan-300"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {t.icon}
+                  <span>{t.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3.5">{renderDesktopPanelContent()}</div>
+          </aside>
+        </>
+      )}
 
       <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
     </div>

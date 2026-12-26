@@ -47,6 +47,7 @@ interface MobileNavDockProps {
   onDeleteOrder: (orderId: number) => Promise<void>;
   onFocusBoat: (boat: Boat) => void;
   onJoinOnline?: () => void;
+  hideBottomBar?: boolean;
 }
 
 const SAIL_ORDER: Boat["current_sail"][] = ["JIB", "LIGHT_JIB", "CODE_0", "GENNAKER", "SPI"];
@@ -77,6 +78,7 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
   onDeleteOrder,
   onFocusBoat,
   onJoinOnline,
+  hideBottomBar = false,
 }) => {
   const [pendingSail, setPendingSail] = useState<Boat["current_sail"] | null>(null);
   const [customTwa, setCustomTwa] = useState<string>(boat ? String(Math.round(boat.target_value)) : "90");
@@ -117,10 +119,20 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
       : null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col md:hidden">
+    <div
+      className={`pointer-events-none fixed z-30 flex flex-col ${
+        hideBottomBar
+          ? "bottom-2 left-1/2 w-[92vw] max-w-md -translate-x-1/2"
+          : "inset-x-0 bottom-0"
+      }`}
+    >
       {/* Compact Floating Navigation Panels (Map stays visible above!) */}
       {activePanel !== "none" && (
-        <div className="pointer-events-auto mx-2 mb-2 max-h-[44dvh] overflow-y-auto rounded-2xl border border-cyan-500/35 bg-ocean-950/92 p-3 shadow-2xl backdrop-blur-md">
+        <div
+          className={`pointer-events-auto mx-2 mb-2 overflow-y-auto rounded-2xl border border-cyan-500/35 bg-ocean-950/94 p-3 shadow-2xl backdrop-blur-md ${
+            hideBottomBar ? "max-h-[78dvh]" : "max-h-[44dvh]"
+          }`}
+        >
           {!boat && activePanel !== "fleet" ? (
             <div className="space-y-2.5 text-center">
               <p className="text-xs text-slate-300">
@@ -431,8 +443,9 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
         </div>
       )}
 
-      {/* VR-Style Bottom Thumb Dock (Always visible, compact, safe-area aware) */}
-      <nav className="pointer-events-auto grid grid-cols-5 gap-1 border-t border-cyan-500/25 bg-ocean-950/95 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md">
+      {/* VR-Style Bottom Thumb Dock (Portrait Mobile) */}
+      {!hideBottomBar && (
+        <nav className="pointer-events-auto grid grid-cols-5 gap-1 border-t border-cyan-500/25 bg-ocean-950/95 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-md">
         {[
           {
             id: "steer" as const,
@@ -489,7 +502,8 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
             </button>
           );
         })}
-      </nav>
+        </nav>
+      )}
     </div>
   );
 };

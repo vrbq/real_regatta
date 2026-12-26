@@ -373,8 +373,16 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       }
     });
 
+    const handleResize = () => {
+      window.setTimeout(() => map.resize(), 120);
+    };
+    window.addEventListener("resize", handleResize);
+    window.addEventListener("orientationchange", handleResize);
+
     mapRef.current = map;
     return () => {
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("orientationchange", handleResize);
       loadedRef.current = false;
       map.remove();
       mapRef.current = null;
