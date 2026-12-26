@@ -7,6 +7,7 @@ interface VrSteeringWheelProps {
   boat: Boat;
   boatClass?: string;
   compact?: boolean;
+  previewStats?: { speedKt: number; dist12hNm: number } | null;
   onUpdateControl: (payload: {
     mode?: "HDG" | "TWA";
     target_value?: number;
@@ -43,6 +44,7 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
   boat,
   boatClass = "class40",
   compact = false,
+  previewStats = null,
   onUpdateControl,
   onPreviewHeading,
   onOpenSails,
@@ -188,6 +190,17 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
               ›
             </button>
           </div>
+          {previewStats && (
+            <span
+              className={`rounded-md px-1.5 py-0.5 font-mono text-[9px] font-extrabold shadow ${
+                previewStats.speedKt < 3
+                  ? "bg-rose-500/90 text-white"
+                  : "bg-cyan-400/95 text-ocean-950"
+              }`}
+            >
+              {previewStats.speedKt.toFixed(1)}kt • {Math.round(previewStats.dist12hNm)}NM/12h
+            </span>
+          )}
           {headingZone === "nogo" && (
             <span className="rounded-md bg-rose-500/90 px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow">
               FACE VENT

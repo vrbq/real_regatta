@@ -30,10 +30,20 @@ import { PolarChart } from "./components/PolarChart";
 import { TutorialHudBanner } from "./components/TutorialHudBanner";
 import { VrSteeringWheel } from "./components/VrSteeringWheel";
 import { VrWindForecastStrip } from "./components/VrWindForecastStrip";
+import { WeatherTimeline } from "./components/WeatherTimeline";
 import { WindParticleLayer } from "./components/WindParticleLayer";
 import type { GeoPoint, RouteWaypoint } from "./engine/navigationTools";
-import { bearingDeg, computeProjection24h, moveGeodesic } from "./engine/sailing";
-import { loadTutorialPlayerScores, TUTORIAL_RACE } from "./engine/tutorialMission";
+import {
+  bearingDeg,
+  bestSailFor,
+  computeProjection24h,
+  computeSignedTwa,
+  computeWindAt,
+  moveGeodesic,
+  polarSpeed,
+  sailEfficiency,
+} from "./engine/sailing";
+import { computeTutorialWindAt, loadTutorialPlayerScores, TUTORIAL_RACE } from "./engine/tutorialMission";
 import { useFirebaseAuth } from "./hooks/useFirebaseAuth";
 import { useFirestoreRace } from "./hooks/useFirestoreRace";
 import { useSoloRaces } from "./hooks/useSoloRaces";
@@ -141,11 +151,13 @@ export const App: React.FC = () => {
         : online.myTrack;
 
   const activeRouteWaypoints: RouteWaypoint[] =
-    viewMode === "solo"
-      ? solo.routeWaypoints
-      : viewMode === "online"
-        ? onlineRouteWaypoints
-        : [];
+    viewMode === "tutorial"
+      ? tutorial.routeWaypoints
+      : viewMode === "solo"
+        ? solo.routeWaypoints
+        : viewMode === "online"
+          ? onlineRouteWaypoints
+          : [];
 
   const rawDisplayProjection = useMemo(() => {
     if (viewMode === "tutorial") return tutorial.projection;
@@ -164,38 +176,65 @@ export const App: React.FC = () => {
     return online.projection;
   }, [viewMode, tutorial.projection, solo.projection, online.myBoat, online.activeRace.boat_class, online.myOrders, online.projection, onlineRouteWaypoints]);
 
-  const displayProjection = useMemo(() => {
-    if (!displayBoat || previewHeading === null) return rawDisplayProjection;
-    // Instant lightweight 12h preview ray in previewHeading direction for smooth 60FPS feedback
+  // Real 12h polar-based preview while dragging the steering wheel (grows/shrinks live with wind & TWA!)
+  const preview12h = useMemo(() => {
+    if (!rawDisplayBoat || previewHeading === null) return null;
     const pts = [];
-    const estSpeed = Math.max(5, displayBoat.speed || 10);
-    let cLat = displayBoat.lat;
-    let cLon = displayBoat.lon;
+    let cLat = rawDisplayBoat.lat;
+    let cLon = rawDisplayBoat.lon;
+    let totalDistNm = 0;
+    let initialSpeedKt = 0;
+
     pts.push({
       timestamp: new Date().toISOString(),
       offset_hours: 0,
       lat: cLat,
       lon: cLon,
-      speed: estSpeed,
+      speed: rawDisplayBoat.speed,
       heading: previewHeading,
       grounded: false,
     });
-    for (let s = 1; s <= 12; s++) {
-      const [nLat, nLon] = moveGeodesic(cLat, cLon, previewHeading, estSpeed);
+
+    for (let s = 1; s <= 24; s++) {
+      const offsetH = s * 0.5;
+      const w =
+        viewMode === "tutorial"
+          ? computeTutorialWindAt(cLat, cLon)
+          : computeWindAt(cLat, cLon, weatherOffsetHours + offsetH);
+      const absTwa = Math.abs(computeSignedTwa(previewHeading, w.twd));
+      const sail =
+        rawDisplayBoat.sail_mode === "AUTO"
+          ? bestSailFor(absTwa, w.tws)
+          : rawDisplayBoat.current_sail;
+      const bsp =
+        polarSpeed(displayRace.boat_class, absTwa, w.tws) *
+        sailEfficiency(sail, absTwa, w.tws);
+      if (s === 1) initialSpeedKt = bsp;
+      const stepDist = bsp * 0.5;
+      totalDistNm += stepDist;
+      const [nLat, nLon] = moveGeodesic(cLat, cLon, previewHeading, stepDist);
       cLat = nLat;
       cLon = nLon;
       pts.push({
-        timestamp: new Date(Date.now() + s * 3600_000).toISOString(),
-        offset_hours: s,
+        timestamp: new Date(Date.now() + offsetH * 3600_000).toISOString(),
+        offset_hours: offsetH,
         lat: Number(cLat.toFixed(5)),
         lon: Number(cLon.toFixed(5)),
-        speed: estSpeed,
+        speed: Number(bsp.toFixed(2)),
         heading: previewHeading,
         grounded: false,
       });
     }
-    return pts;
-  }, [displayBoat, previewHeading, rawDisplayProjection]);
+    return {
+      points: pts,
+      stats: {
+        speedKt: Number(initialSpeedKt.toFixed(1)),
+        dist12hNm: Number(totalDistNm.toFixed(1)),
+      },
+    };
+  }, [rawDisplayBoat, previewHeading, viewMode, displayRace.boat_class, weatherOffsetHours]);
+
+  const displayProjection = preview12h ? preview12h.points : rawDisplayProjection;
 
   const displayPolar =
     viewMode === "tutorial"
@@ -312,7 +351,9 @@ export const App: React.FC = () => {
         return;
       }
       if (mapToolMode === "route") {
-        if (viewMode === "solo") {
+        if (viewMode === "tutorial") {
+          tutorial.addRouteWaypoint(lat, lon);
+        } else if (viewMode === "solo") {
           solo.addRouteWaypoint(lat, lon);
         } else if (viewMode === "online" && online.myBoat) {
           const wp: RouteWaypoint = {
@@ -343,7 +384,7 @@ export const App: React.FC = () => {
         }
       }
     },
-    [pickingWaypoint, mapToolMode, viewMode, solo, online]
+    [pickingWaypoint, mapToolMode, viewMode, tutorial, solo, online]
   );
 
   if (loading) {
@@ -490,56 +531,57 @@ export const App: React.FC = () => {
           <div>
             <div className="font-bold text-purple-300">Route multi-waypoints sur carte</div>
             <p className="mt-1 text-[11px] text-slate-400">
-              {viewMode === "solo"
-                ? "Tracez une chaîne de waypoints (W1, W2…) directement sur la carte : votre voilier les enchaînera automatiquement."
-                : "Les ordres programmés et routes multi-waypoints sont disponibles en Solo et En ligne."}
+              Tracez une chaîne de waypoints (W1, W2…) directement sur la carte : votre voilier les
+              enchaînera automatiquement.
             </p>
           </div>
-          {viewMode === "solo" && (
-            <>
-              <button
-                type="button"
-                onClick={() => setMapToolMode(mapToolMode === "route" ? "none" : "route")}
-                className={`min-h-[42px] w-full rounded-xl text-xs font-bold transition ${
-                  mapToolMode === "route"
-                    ? "bg-purple-400 text-ocean-950"
-                    : "border border-purple-400/50 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25"
-                }`}
-              >
-                {mapToolMode === "route"
-                  ? "Terminer le tracé sur carte"
-                  : "Tracer des waypoints sur la carte"}
-              </button>
-              {activeRouteWaypoints.length > 0 && (
-                <div className="space-y-1">
-                  {activeRouteWaypoints.map((wp, i) => (
-                    <div
-                      key={wp.id}
-                      className="flex items-center justify-between rounded-lg bg-ocean-950 px-2.5 py-1.5 font-mono text-[11px]"
-                    >
-                      <span className="text-purple-300 font-bold">W{i + 1}</span>
-                      <span className="text-slate-300">
-                        {wp.lat.toFixed(2)}°, {wp.lon.toFixed(2)}°
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => solo.removeRouteWaypoint(wp.id)}
-                        className="text-rose-400 hover:text-rose-300"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
+          <button
+            type="button"
+            onClick={() => setMapToolMode(mapToolMode === "route" ? "none" : "route")}
+            className={`min-h-[42px] w-full rounded-xl text-xs font-bold transition ${
+              mapToolMode === "route"
+                ? "bg-purple-400 text-ocean-950"
+                : "border border-purple-400/50 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25"
+            }`}
+          >
+            {mapToolMode === "route"
+              ? "Terminer le tracé sur carte"
+              : "Tracer des waypoints sur la carte"}
+          </button>
+          {activeRouteWaypoints.length > 0 && (
+            <div className="space-y-1">
+              {activeRouteWaypoints.map((wp, i) => (
+                <div
+                  key={wp.id}
+                  className="flex items-center justify-between rounded-lg bg-ocean-950 px-2.5 py-1.5 font-mono text-[11px]"
+                >
+                  <span className="font-bold text-purple-300">W{i + 1}</span>
+                  <span className="text-slate-300">
+                    {wp.lat.toFixed(2)}°, {wp.lon.toFixed(2)}°
+                  </span>
                   <button
                     type="button"
-                    onClick={solo.clearRouteWaypoints}
-                    className="w-full rounded-lg border border-rose-500/35 py-1.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/15"
+                    onClick={() => {
+                      if (viewMode === "tutorial") tutorial.removeRouteWaypoint(wp.id);
+                      else solo.removeRouteWaypoint(wp.id);
+                    }}
+                    className="text-rose-400 hover:text-rose-300"
                   >
-                    Effacer la route
+                    ✕
                   </button>
                 </div>
-              )}
-            </>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  if (viewMode === "tutorial") tutorial.clearRouteWaypoints();
+                  else solo.clearRouteWaypoints();
+                }}
+                className="w-full rounded-lg border border-rose-500/35 py-1.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/15"
+              >
+                Effacer la route
+              </button>
+            </div>
           )}
         </div>
       );
@@ -591,6 +633,17 @@ export const App: React.FC = () => {
         />
       </div>
 
+      {/* Live 12h Distance Preview Pill on Desktop when turning the Compass */}
+      {isDesktop && preview12h && previewHeading !== null && (
+        <div className="pointer-events-none fixed left-1/2 top-20 z-30 -translate-x-1/2 rounded-full border border-cyan-400/60 bg-ocean-950/95 px-3.5 py-1.5 font-mono text-xs font-extrabold text-white shadow-2xl backdrop-blur-md">
+          Cap <span className="text-amber-300">{Math.round(previewHeading)}°</span> •{" "}
+          <span className={preview12h.stats.speedKt < 3 ? "text-rose-400" : "text-cyan-300"}>
+            {preview12h.stats.speedKt.toFixed(1)} kt
+          </span>{" "}
+          • <span className="text-emerald-300">{preview12h.stats.dist12hNm.toFixed(1)} NM / 12h</span>
+        </div>
+      )}
+
       {/* Map Navigation Tools (Ruler, Multi-Waypoint Route, Isobars D/A, ZEA Ice Zone) */}
       <MapToolsBar
         layout={layout}
@@ -607,13 +660,15 @@ export const App: React.FC = () => {
         onUndoRulerPoint={() => setRulerPoints((prev) => prev.slice(0, -1))}
         onClearRuler={() => setRulerPoints([])}
         routeWaypoints={activeRouteWaypoints}
-        canEditRoute={viewMode === "solo" || (viewMode === "online" && !!online.myBoat)}
+        canEditRoute={viewMode === "tutorial" || viewMode === "solo" || (viewMode === "online" && !!online.myBoat)}
         onUndoRouteWaypoint={() => {
-          if (viewMode === "solo") solo.removeLastRouteWaypoint();
+          if (viewMode === "tutorial") tutorial.removeLastRouteWaypoint();
+          else if (viewMode === "solo") solo.removeLastRouteWaypoint();
           else setOnlineRouteWaypoints((prev) => prev.slice(0, -1));
         }}
         onClearRouteWaypoints={() => {
-          if (viewMode === "solo") solo.clearRouteWaypoints();
+          if (viewMode === "tutorial") tutorial.clearRouteWaypoints();
+          else if (viewMode === "solo") solo.clearRouteWaypoints();
           else setOnlineRouteWaypoints([]);
         }}
         showIsobars={showIsobars}
@@ -622,7 +677,37 @@ export const App: React.FC = () => {
         showIceZone={showIceZone}
         onToggleIceZone={() => setShowIceZone((v) => !v)}
         isIceZoneRelevant={displayRace.slug === "tour-du-monde"}
+        portraitTopClass={
+          viewMode === "solo"
+            ? "top-[146px]"
+            : viewMode === "online"
+              ? "top-[104px]"
+              : "top-[106px]"
+        }
       />
+
+      {/* Interactive +Xh Wind Forecast Time Slider Bar (Desktop, Mobile Portrait & Mobile Landscape) */}
+      {viewMode !== "tutorial" && (
+        <div
+          className={`pointer-events-none fixed z-20 ${
+            isDesktop
+              ? "bottom-4 left-[368px] w-[420px] max-w-[calc(100vw-460px)]"
+              : isLandscapeMobile
+                ? "bottom-2 left-[500px] right-[58px]"
+                : viewMode === "solo"
+                  ? "left-2 right-2 top-[98px]"
+                  : "left-2 right-2 top-[56px]"
+          }`}
+        >
+          <WeatherTimeline
+            offsetHours={weatherOffsetHours}
+            onChange={setWeatherOffsetHours}
+            windVisible={windVisible}
+            onToggleWind={() => setWindVisible((v) => !v)}
+            compact={!isDesktop}
+          />
+        </div>
+      )}
 
       {/* Tutorial Guided HUD */}
       {viewMode === "tutorial" && (
@@ -706,7 +791,9 @@ export const App: React.FC = () => {
             isLandscapeMobile
               ? "top-1/2 -translate-y-1/2"
               : isPortraitMobile
-                ? "top-[114px]"
+                ? viewMode === "solo"
+                  ? "top-[146px]"
+                  : "top-[104px]"
                 : "right-3 top-1/2 -translate-y-1/2"
           }`}
         >
@@ -904,6 +991,7 @@ export const App: React.FC = () => {
                 boat={displayBoat}
                 boatClass={displayRace.boat_class}
                 compact={isLandscapeMobile}
+                previewStats={preview12h?.stats ?? null}
                 onPreviewHeading={setPreviewHeading}
                 onUpdateControl={activeUpdateControl}
                 onOpenSails={() => setMobilePanel("sails")}
@@ -929,12 +1017,13 @@ export const App: React.FC = () => {
             onUpdateControl={activeUpdateControl}
             onStartPickWaypoint={() => setPickingWaypoint(true)}
             onStartRouteEdit={
-              viewMode === "solo" || (viewMode === "online" && !!online.myBoat)
+              viewMode === "tutorial" || viewMode === "solo" || (viewMode === "online" && !!online.myBoat)
                 ? () => setMapToolMode("route")
                 : undefined
             }
             onClearRouteWaypoints={() => {
-              if (viewMode === "solo") solo.clearRouteWaypoints();
+              if (viewMode === "tutorial") tutorial.clearRouteWaypoints();
+              else if (viewMode === "solo") solo.clearRouteWaypoints();
               else setOnlineRouteWaypoints([]);
             }}
             onCreateOrder={async (payload) => {

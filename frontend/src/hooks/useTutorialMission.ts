@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { RouteWaypoint } from "../engine/navigationTools";
 import {
+  bearingDeg,
   computePolarData,
   computeSignedTwa,
+  distanceNm,
   headingFromTwa,
   moveGeodesic,
   normalizeAngle,
@@ -31,6 +34,10 @@ export function useTutorialMission(active: boolean) {
   simTimeRef.current = simTimeMs;
 
   const [boat, setBoat] = useState<Boat>(() => createInitialTutorialBoat(SIM_START_MS));
+  const [routeWaypoints, setRouteWaypoints] = useState<RouteWaypoint[]>([]);
+  const routeWpsRef = useRef<RouteWaypoint[]>(routeWaypoints);
+  routeWpsRef.current = routeWaypoints;
+
   const [track, setTrack] = useState<TrackPoint[]>(() => {
     const b = createInitialTutorialBoat(SIM_START_MS);
     return [
@@ -76,6 +83,8 @@ export function useTutorialMission(active: boolean) {
     simTimeRef.current = SIM_START_MS;
     const fresh = createInitialTutorialBoat(SIM_START_MS);
     setBoat(fresh);
+    setRouteWaypoints([]);
+    routeWpsRef.current = [];
     setTrack([
       {
         id: 1,
@@ -93,6 +102,22 @@ export function useTutorialMission(active: boolean) {
     setManualSkipFloor(0);
   }, []);
 
+  // Helper to apply chained route waypoints to a tutorial boat before stepping
+  const steerWithWaypoints = (curBoat: Boat, wps: RouteWaypoint[]): { boat: Boat; wps: RouteWaypoint[] } => {
+    if (wps.length === 0) return { boat: curBoat, wps };
+    let idx = 0;
+    while (idx < wps.length && distanceNm(curBoat.lat, curBoat.lon, wps[idx].lat, wps[idx].lon) <= 2.5) {
+      idx++;
+    }
+    const remaining = idx > 0 ? wps.slice(idx) : wps;
+    if (remaining.length === 0) return { boat: curBoat, wps: [] };
+    const brg = Number(bearingDeg(curBoat.lat, curBoat.lon, remaining[0].lat, remaining[0].lon).toFixed(1));
+    return {
+      boat: { ...curBoat, mode: "HDG", target_value: brg },
+      wps: remaining,
+    };
+  };
+
   // Smooth 5 FPS (200ms) simulation updates so boat glides visibly across every gate & finish line
   useEffect(() => {
     if (!active || paused) return;
@@ -105,7 +130,23 @@ export function useTutorialMission(active: boolean) {
         simTimeRef.current = nextSimMs;
         setSimTimeMs(nextSimMs);
 
-        const next = stepTutorialBoat(prev, dtSimSec, nextSimMs);
+        const guided = steerWithWaypoints(prev, routeWpsRef.current);
+        const next = stepTutorialBoat(guided.boat, dtSimSec, nextSimMs);
+
+        // Pop waypoint if we reached/crossed it on this step
+        let finalWps = guided.wps;
+        if (
+          finalWps.length > 0 &&
+          distanceNm(next.lat, next.lon, finalWps[0].lat, finalWps[0].lon) <=
+            Math.max(2.5, next.speed * (dtSimSec / 3600) + 0.5)
+        ) {
+          finalWps = finalWps.slice(1);
+        }
+        if (finalWps !== routeWpsRef.current) {
+          routeWpsRef.current = finalWps;
+          setRouteWaypoints(finalWps);
+        }
+
         setTrack((tp) => {
           const last = tp[tp.length - 1];
           if (!last || Math.hypot(next.lat - last.lat, next.lon - last.lon) > 0.01) {
@@ -138,6 +179,10 @@ export function useTutorialMission(active: boolean) {
       sail_mode?: "AUTO" | "MANUAL";
       current_sail?: Boat["current_sail"];
     }) => {
+      if (payload.mode !== undefined || payload.target_value !== undefined) {
+        routeWpsRef.current = [];
+        setRouteWaypoints([]);
+      }
       setBoat((prev) => {
         const mode = payload.mode ?? prev.mode;
         const target =
@@ -182,15 +227,74 @@ export function useTutorialMission(active: boolean) {
     []
   );
 
+  const addRouteWaypoint = useCallback((lat: number, lon: number) => {
+    setRouteWaypoints((prev) => {
+      if (prev.length >= 12) return prev;
+      const wp: RouteWaypoint = {
+        id: `twp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        lat: Number(lat.toFixed(5)),
+        lon: Number(lon.toFixed(5)),
+      };
+      const next = [...prev, wp];
+      routeWpsRef.current = next;
+      // Point boat immediately toward WP1
+      const first = next[0];
+      setBoat((b) => {
+        const brg = Number(bearingDeg(b.lat, b.lon, first.lat, first.lon).toFixed(1));
+        const wind = computeTutorialWindAt(b.lat, b.lon);
+        const signedTwa = computeSignedTwa(brg, wind.twd);
+        const speed =
+          polarSpeed(TUTORIAL_RACE.boat_class, Math.abs(signedTwa), wind.tws) *
+          sailEfficiency(b.current_sail, Math.abs(signedTwa), wind.tws);
+        return {
+          ...b,
+          mode: "HDG",
+          target_value: brg,
+          heading: brg,
+          twa: Number(signedTwa.toFixed(1)),
+          speed: Number(speed.toFixed(2)),
+        };
+      });
+      return next;
+    });
+  }, []);
+
+  const removeLastRouteWaypoint = useCallback(() => {
+    setRouteWaypoints((prev) => {
+      const next = prev.slice(0, -1);
+      routeWpsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const removeRouteWaypoint = useCallback((id: string) => {
+    setRouteWaypoints((prev) => {
+      const next = prev.filter((w) => w.id !== id);
+      routeWpsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const clearRouteWaypoints = useCallback(() => {
+    routeWpsRef.current = [];
+    setRouteWaypoints([]);
+  }, []);
+
   const fastForward30m = useCallback(() => {
     setBoat((prev) => {
       if (prev.finish_time) return prev;
       let cur = prev;
+      let curWps = routeWpsRef.current;
       let curMs = simTimeRef.current;
       const added: TrackPoint[] = [];
       for (let i = 0; i < 15; i++) {
-        curMs += 120_000; // 15 x 2 min = 30 min simulated (fine steps so line crossing never overshoots)
-        cur = stepTutorialBoat(cur, 120, curMs);
+        curMs += 120_000; // 15 x 2 min = 30 min simulated
+        const guided = steerWithWaypoints(cur, curWps);
+        cur = stepTutorialBoat(guided.boat, 120, curMs);
+        curWps = guided.wps;
+        if (curWps.length > 0 && distanceNm(cur.lat, cur.lon, curWps[0].lat, curWps[0].lon) <= 2.5) {
+          curWps = curWps.slice(1);
+        }
         added.push({
           id: curMs + i,
           timestamp: cur.last_update,
@@ -203,6 +307,8 @@ export function useTutorialMission(active: boolean) {
         });
         if (cur.finish_time) break;
       }
+      routeWpsRef.current = curWps;
+      setRouteWaypoints(curWps);
       simTimeRef.current = curMs;
       setSimTimeMs(curMs);
       setTrack((tp) => [...tp.slice(-260), ...added]);
@@ -229,19 +335,48 @@ export function useTutorialMission(active: boolean) {
     ];
     let cLat = boat.lat;
     let cLon = boat.lon;
+    let wpIdx = 0;
+    let lastHdg = boat.heading;
     for (let s = 1; s <= 24; s++) {
       const w = computeTutorialWindAt(cLat, cLon);
-      const hdg =
-        boat.mode === "TWA"
-          ? headingFromTwa(w.twd, boat.target_value)
-          : normalizeAngle(boat.target_value);
+      let hdg: number;
+      if (wpIdx < routeWaypoints.length) {
+        while (
+          wpIdx < routeWaypoints.length &&
+          distanceNm(cLat, cLon, routeWaypoints[wpIdx].lat, routeWaypoints[wpIdx].lon) <= 2.5
+        ) {
+          wpIdx++;
+        }
+        if (wpIdx < routeWaypoints.length) {
+          hdg = bearingDeg(cLat, cLon, routeWaypoints[wpIdx].lat, routeWaypoints[wpIdx].lon);
+          lastHdg = hdg;
+        } else {
+          hdg = lastHdg;
+        }
+      } else {
+        hdg =
+          boat.mode === "TWA"
+            ? headingFromTwa(w.twd, boat.target_value)
+            : normalizeAngle(boat.target_value);
+        lastHdg = hdg;
+      }
       const absTwa = Math.abs(computeSignedTwa(hdg, w.twd));
       const bsp =
         polarSpeed(TUTORIAL_RACE.boat_class, absTwa, w.tws) *
         sailEfficiency(boat.current_sail, absTwa, w.tws);
-      const [nLat, nLon] = moveGeodesic(cLat, cLon, hdg, bsp * 0.5);
-      cLat = nLat;
-      cLon = nLon;
+      const stepDist = bsp * 0.5;
+      if (
+        wpIdx < routeWaypoints.length &&
+        distanceNm(cLat, cLon, routeWaypoints[wpIdx].lat, routeWaypoints[wpIdx].lon) <= stepDist
+      ) {
+        cLat = routeWaypoints[wpIdx].lat;
+        cLon = routeWaypoints[wpIdx].lon;
+        wpIdx++;
+      } else {
+        const [nLat, nLon] = moveGeodesic(cLat, cLon, hdg, stepDist);
+        cLat = nLat;
+        cLon = nLon;
+      }
       pts.push({
         timestamp: new Date(simTimeMs + s * 1800_000).toISOString(),
         offset_hours: s * 0.5,
@@ -263,6 +398,7 @@ export function useTutorialMission(active: boolean) {
     boat.current_sail,
     boat.speed,
     boat.heading,
+    routeWaypoints,
   ]);
 
   const polar: PolarData = useMemo(
@@ -288,6 +424,7 @@ export function useTutorialMission(active: boolean) {
   return {
     boat,
     track,
+    routeWaypoints,
     projection,
     polar,
     stepIndex,
@@ -304,6 +441,10 @@ export function useTutorialMission(active: boolean) {
     skipStep,
     resetMission,
     updateControl,
+    addRouteWaypoint,
+    removeLastRouteWaypoint,
+    removeRouteWaypoint,
+    clearRouteWaypoints,
     gridProvider,
   };
 }

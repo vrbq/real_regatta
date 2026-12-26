@@ -31,6 +31,7 @@ interface MapToolsBarProps {
   showIceZone: boolean;
   onToggleIceZone: () => void;
   isIceZoneRelevant: boolean;
+  portraitTopClass?: string;
 }
 
 export const MapToolsBar: React.FC<MapToolsBarProps> = ({
@@ -52,6 +53,7 @@ export const MapToolsBar: React.FC<MapToolsBarProps> = ({
   showIceZone,
   onToggleIceZone,
   isIceZoneRelevant,
+  portraitTopClass = "top-[146px]",
 }) => {
   const isDesktop = layout === "desktop";
   const isLandscape = layout === "landscape-mobile";
@@ -70,14 +72,14 @@ export const MapToolsBar: React.FC<MapToolsBarProps> = ({
     ? "left-[368px] top-20 flex-row"
     : isLandscape
       ? "left-2 top-[54px] flex-row"
-      : "left-2 top-[110px] flex-col";
+      : `left-2 ${portraitTopClass} flex-col`;
 
   // Position of the active tool info pill (Ruler / Route) per viewport layout
   const bannerPosClass = isDesktop
     ? "left-[368px] top-[130px]"
     : isLandscape
       ? "left-[176px] top-[54px] right-[58px]"
-      : "left-[58px] right-[58px] top-[110px]";
+      : `left-[58px] right-[58px] ${portraitTopClass}`;
 
   return (
     <>
