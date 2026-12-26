@@ -15,12 +15,14 @@ import {
   computeTutorialWindAt,
   createInitialTutorialBoat,
   getTutorialWindGrid,
+  isTutorialStepActionDone,
   loadTutorialPlayerScores,
   saveTutorialPlayerScore,
   stepTutorialBoat,
   TUTORIAL_BENCHMARKS,
   TUTORIAL_RACE,
   TUTORIAL_STEPS,
+  type TutorialHighlightTarget,
   type TutorialScoreEntry,
 } from "../engine/tutorialMission";
 import type { Boat, PolarData, ProjectionPoint, TrackPoint } from "../types";
@@ -53,7 +55,12 @@ export function useTutorialMission(active: boolean) {
       },
     ];
   });
-  const [paused, setPaused] = useState(false);
+  // Start in PAUSE on Step 1 so the player reads the didactic instruction & sees the highlighted wheel
+  const [paused, setPaused] = useState(true);
+  const [awaitingAction, setAwaitingAction] = useState(true);
+  const awaitingActionRef = useRef(true);
+  awaitingActionRef.current = awaitingAction;
+  const [resumeToast, setResumeToast] = useState<string | null>(null);
   const [speedMultiplier, setSpeedMultiplier] = useState(90);
   const [manualSkipFloor, setManualSkipFloor] = useState(0);
   const [playerScores, setPlayerScores] = useState<TutorialScoreEntry[]>(() =>
@@ -65,13 +72,36 @@ export function useTutorialMission(active: boolean) {
     TUTORIAL_STEPS.length - 1,
     Math.max(boat.next_checkpoint_idx, manualSkipFloor)
   );
+  const stepIndexRef = useRef(stepIndex);
+  stepIndexRef.current = stepIndex;
+  const lastPausedStepRef = useRef(0);
 
   const elapsedMinutes = Math.max(0, Math.floor((simTimeMs - SIM_START_MS) / 60_000));
+
+  // Auto-pause whenever the player advances to a new step (passes a gate!)
+  useEffect(() => {
+    if (!active || boat.finish_time) return;
+    if (stepIndex > lastPausedStepRef.current) {
+      lastPausedStepRef.current = stepIndex;
+      setPaused(true);
+      setAwaitingAction(true);
+      awaitingActionRef.current = true;
+    }
+  }, [active, stepIndex, boat.finish_time]);
+
+  // Clear resume toast automatically after 3.5s
+  useEffect(() => {
+    if (!resumeToast) return;
+    const t = window.setTimeout(() => setResumeToast(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [resumeToast]);
 
   // Save score once upon crossing the Ajaccio finish line
   useEffect(() => {
     if (boat.finish_time && !scoreSavedRef.current) {
       scoreSavedRef.current = true;
+      setAwaitingAction(false);
+      setPaused(false);
       const updated = saveTutorialPlayerScore(elapsedMinutes);
       setPlayerScores(updated);
     }
@@ -79,6 +109,7 @@ export function useTutorialMission(active: boolean) {
 
   const resetMission = useCallback(() => {
     scoreSavedRef.current = false;
+    lastPausedStepRef.current = 0;
     setSimTimeMs(SIM_START_MS);
     simTimeRef.current = SIM_START_MS;
     const fresh = createInitialTutorialBoat(SIM_START_MS);
@@ -97,7 +128,10 @@ export function useTutorialMission(active: boolean) {
         heading: fresh.heading,
       },
     ]);
-    setPaused(false);
+    setPaused(true);
+    setAwaitingAction(true);
+    awaitingActionRef.current = true;
+    setResumeToast(null);
     setSpeedMultiplier(90);
     setManualSkipFloor(0);
   }, []);
@@ -211,7 +245,7 @@ export function useTutorialMission(active: boolean) {
           speed *= 0.7;
         }
 
-        return {
+        const nextBoat: Boat = {
           ...prev,
           mode,
           target_value: target,
@@ -222,6 +256,20 @@ export function useTutorialMission(active: boolean) {
           sail_penalty_until: penaltyUntil,
           speed: Number(speed.toFixed(2)),
         };
+
+        // Auto-resume in PLAY as soon as the player performs the expected pedagogical parameter change!
+        const manualSailChanged = Boolean(payload.current_sail && payload.current_sail !== prev.current_sail);
+        if (
+          awaitingActionRef.current &&
+          isTutorialStepActionDone(stepIndexRef.current, nextBoat, manualSailChanged)
+        ) {
+          awaitingActionRef.current = false;
+          setAwaitingAction(false);
+          setPaused(false);
+          setResumeToast(TUTORIAL_STEPS[stepIndexRef.current]?.successMessage ?? "Navigation reprise !");
+        }
+
+        return nextBoat;
       });
     },
     []
@@ -421,6 +469,19 @@ export function useTutorialMission(active: boolean) {
     []
   );
 
+  const confirmStepAndResume = useCallback(() => {
+    awaitingActionRef.current = false;
+    setAwaitingAction(false);
+    setPaused(false);
+    setResumeToast(TUTORIAL_STEPS[stepIndexRef.current]?.successMessage ?? "Navigation reprise !");
+  }, []);
+
+  const currentStepDef = TUTORIAL_STEPS[Math.min(stepIndex, TUTORIAL_STEPS.length - 1)];
+  const highlightTarget: TutorialHighlightTarget =
+    active && awaitingAction && !boat.finish_time ? currentStepDef.highlightTarget : "none";
+  const recommendedSail =
+    active && awaitingAction && !boat.finish_time ? currentStepDef.recommendedSail : undefined;
+
   return {
     boat,
     track,
@@ -434,8 +495,21 @@ export function useTutorialMission(active: boolean) {
     elapsedMinutes,
     scoreboard,
     paused,
+    awaitingAction,
+    highlightTarget,
+    recommendedSail,
+    resumeToast,
     speedMultiplier,
-    togglePause: () => setPaused((p) => !p),
+    togglePause: () => {
+      setPaused((p) => {
+        if (p) {
+          awaitingActionRef.current = false;
+          setAwaitingAction(false);
+        }
+        return !p;
+      });
+    },
+    confirmStepAndResume,
     setSpeedMultiplier,
     fastForward30m,
     skipStep,

@@ -10,7 +10,7 @@ interface WeatherTimelineProps {
 }
 
 function formatForecastLabel(offsetHours: number): string {
-  if (offsetHours <= 0) return "LIVE (+0h)";
+  if (offsetHours <= 0) return "DIRECT (+0h)";
   const target = new Date(Date.now() + offsetHours * 3600_000);
   const days = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
   const day = days[target.getDay()];

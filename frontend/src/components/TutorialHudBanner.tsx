@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
   ChevronDown,
@@ -24,8 +24,11 @@ interface TutorialHudBannerProps {
   elapsedMinutes: number;
   scoreboard: TutorialScoreEntry[];
   paused: boolean;
+  awaitingAction: boolean;
+  resumeToast: string | null;
   speedMultiplier: number;
   onTogglePause: () => void;
+  onConfirmResume: () => void;
   onChangeSpeed: (mult: number) => void;
   onFastForward30m: () => void;
   onSkipStep: () => void;
@@ -59,21 +62,30 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
   elapsedMinutes,
   scoreboard,
   paused,
+  awaitingAction,
+  resumeToast,
   speedMultiplier,
   onTogglePause,
+  onConfirmResume,
   onChangeSpeed,
   onFastForward30m,
   onSkipStep,
   onRestart,
   onExit,
 }) => {
-  // Start compact on mobile (< 768px) so the sea & boat stay 80% visible; expanded on desktop
-  const [minimized, setMinimized] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth < 768 : false
-  );
+  // Expand automatically when waiting for a guided action; collapse on mobile when sailing
+  const [minimized, setMinimized] = useState(false);
   const [showScores, setShowScores] = useState(false);
   const current = TUTORIAL_STEPS[Math.min(stepIndex, TUTORIAL_STEPS.length - 1)];
   const { clock, elapsed } = formatSimClock(simTimeMs, elapsedMinutes);
+
+  useEffect(() => {
+    if (awaitingAction || completed) {
+      setMinimized(false);
+    } else if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setMinimized(true);
+    }
+  }, [awaitingAction, stepIndex, completed]);
 
   const verdict =
     elapsedMinutes <= 13 * 60 + 30
@@ -83,7 +95,19 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
         : "Bravo pour cette première traversée ! En montant bien chercher le Mistral à la Porte 4, on descend autour de 13h–15h.";
 
   return (
-    <div className="pointer-events-auto absolute left-2.5 right-2.5 top-[60px] z-20 rounded-2xl border border-amber-400/45 bg-ocean-950/92 shadow-2xl backdrop-blur-md md:left-auto md:right-14 md:top-20 md:w-full md:max-w-md">
+    <>
+      {resumeToast && (
+        <div className="pointer-events-none fixed left-1/2 top-[58px] z-40 -translate-x-1/2 rounded-full border border-emerald-400/70 bg-emerald-950/95 px-3.5 py-1.5 text-xs font-bold text-emerald-200 shadow-2xl backdrop-blur-md">
+          ✓ {resumeToast}
+        </div>
+      )}
+      <div
+        className={`pointer-events-auto absolute left-2.5 right-2.5 top-[58px] z-30 rounded-2xl border bg-ocean-950/94 shadow-2xl backdrop-blur-md md:left-auto md:right-14 md:top-20 md:w-full md:max-w-md ${
+          awaitingAction && !completed
+            ? "border-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.28)]"
+            : "border-amber-400/45"
+        }`}
+      >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 px-3 py-2">
         <button
@@ -95,10 +119,17 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
             {completed ? <Flag className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
           </span>
           <div className="min-w-0">
-            <div className="truncate text-xs font-bold text-amber-300">
-              {completed
-                ? `Arrivée Ajaccio (${elapsed}) !`
-                : `Étape ${stepIndex + 1}/${TUTORIAL_STEPS.length} • ${current.title.replace(/^\d+\.\s*/, "")}`}
+            <div className="flex items-center gap-1.5 truncate text-xs font-bold text-amber-300">
+              <span className="truncate">
+                {completed
+                  ? `Arrivée Ajaccio (${elapsed}) !`
+                  : `Étape ${stepIndex + 1}/${TUTORIAL_STEPS.length} • ${current.title.replace(/^\d+\.\s*/, "")}`}
+              </span>
+              {awaitingAction && !completed && (
+                <span className="shrink-0 rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold text-ocean-950">
+                  PAUSE
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-2 truncate text-[10px] text-cyan-300">
               <span className="flex items-center gap-1 font-mono font-bold text-white">
@@ -153,7 +184,7 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
       </div>
 
       {!minimized && (
-        <div className="max-h-[65dvh] space-y-2.5 overflow-y-auto p-3.5 text-xs">
+        <div className="max-h-[42dvh] space-y-2 overflow-y-auto p-3 text-xs md:max-h-[65dvh]">
           {/* Wind zone badge + Progress dots */}
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <span className="truncate font-medium text-sky-300">{windZone}</span>
@@ -269,10 +300,28 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
                 <p className="mt-1 leading-relaxed text-slate-300">{current.explanation}</p>
               </div>
 
-              <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 p-2.5 text-cyan-100">
-                <span className="font-bold text-cyan-300">Objectif : </span>
-                {current.objective}
-              </div>
+              {awaitingAction ? (
+                <div className="rounded-xl border border-amber-400/70 bg-amber-500/15 p-2.5 text-amber-100">
+                  <div className="text-[11px] font-extrabold text-amber-300">
+                    ⏸ Jeu en pause — À vous de jouer :
+                  </div>
+                  <div className="mt-0.5 font-medium">{current.actionPrompt}</div>
+                  {current.highlightTarget === "resume" && (
+                    <button
+                      type="button"
+                      onClick={onConfirmResume}
+                      className="mt-2 flex min-h-[38px] w-full animate-pulse items-center justify-center gap-1.5 rounded-xl bg-emerald-400 text-xs font-extrabold text-ocean-950 shadow-lg"
+                    >
+                      <Play className="h-3.5 w-3.5" /> C&apos;est parti vers l&apos;arrivée !
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 p-2.5 text-cyan-100">
+                  <span className="font-bold text-cyan-300">Objectif : </span>
+                  {current.objective}
+                </div>
+              )}
 
               <p className="text-[11px] italic text-slate-400">💡 {current.hint}</p>
 
@@ -323,6 +372,7 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
           )}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 };

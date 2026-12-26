@@ -485,21 +485,21 @@ export const App: React.FC = () => {
         <div className="space-y-3">
           <div className="grid grid-cols-3 gap-1.5 text-center">
             <div className="rounded-xl bg-ocean-900/90 p-2">
-              <div className="text-[10px] text-slate-400">Vitesse (BSP)</div>
+              <div className="text-[10px] text-slate-400">Vitesse</div>
               <div className="font-mono text-sm font-bold text-cyan-300">
-                {displayBoat.speed.toFixed(1)} kt
+                {displayBoat.speed.toFixed(1)} nd
               </div>
             </div>
             <div className="rounded-xl bg-ocean-900/90 p-2">
-              <div className="text-[10px] text-slate-400">Vent (TWS/D)</div>
+              <div className="text-[10px] text-slate-400">Vent</div>
               <div className="font-mono text-xs font-bold text-white">
-                {displayBoat.tws.toFixed(0)}kt / {Math.round(displayBoat.twd)}°
+                {displayBoat.tws.toFixed(0)} nd / {Math.round(displayBoat.twd)}°
               </div>
             </div>
             <div className="rounded-xl bg-ocean-900/90 p-2">
-              <div className="text-[10px] text-slate-400">Restant (DTF)</div>
+              <div className="text-[10px] text-slate-400">Restant</div>
               <div className="font-mono text-sm font-bold text-emerald-300">
-                {displayBoat.dtf_nm.toFixed(0)} NM
+                {displayBoat.dtf_nm.toFixed(0)} MN
               </div>
             </div>
           </div>
@@ -507,6 +507,8 @@ export const App: React.FC = () => {
           <CompassControl
             boat={displayBoat}
             boatClass={displayRace.boat_class}
+            highlightTarget={viewMode === "tutorial" ? tutorial.highlightTarget : "none"}
+            recommendedSail={viewMode === "tutorial" ? tutorial.recommendedSail : undefined}
             onPreviewHeading={setPreviewHeading}
             onUpdateControl={activeUpdateControl}
           />
@@ -638,9 +640,9 @@ export const App: React.FC = () => {
         <div className="pointer-events-none fixed left-1/2 top-20 z-30 -translate-x-1/2 rounded-full border border-cyan-400/60 bg-ocean-950/95 px-3.5 py-1.5 font-mono text-xs font-extrabold text-white shadow-2xl backdrop-blur-md">
           Cap <span className="text-amber-300">{Math.round(previewHeading)}°</span> •{" "}
           <span className={preview12h.stats.speedKt < 3 ? "text-rose-400" : "text-cyan-300"}>
-            {preview12h.stats.speedKt.toFixed(1)} kt
+            {preview12h.stats.speedKt.toFixed(1)} nd
           </span>{" "}
-          • <span className="text-emerald-300">{preview12h.stats.dist12hNm.toFixed(1)} NM / 12h</span>
+          • <span className="text-emerald-300">{preview12h.stats.dist12hNm.toFixed(1)} MN / 12h</span>
         </div>
       )}
 
@@ -719,8 +721,11 @@ export const App: React.FC = () => {
           elapsedMinutes={tutorial.elapsedMinutes}
           scoreboard={tutorial.scoreboard}
           paused={tutorial.paused}
+          awaitingAction={tutorial.awaitingAction}
+          resumeToast={tutorial.resumeToast}
           speedMultiplier={tutorial.speedMultiplier}
           onTogglePause={tutorial.togglePause}
+          onConfirmResume={tutorial.confirmStepAndResume}
           onChangeSpeed={tutorial.setSpeedMultiplier}
           onFastForward30m={tutorial.fastForward30m}
           onSkipStep={tutorial.skipStep}
@@ -842,21 +847,21 @@ export const App: React.FC = () => {
                   <div className="text-[9px] uppercase text-slate-400">Vit</div>
                   <div className="text-xs font-extrabold text-cyan-300">
                     {displayBoat ? `${displayBoat.speed.toFixed(1)}` : "--"}
-                    <span className="text-[9px] font-normal">kt</span>
+                    <span className="text-[9px] font-normal"> nd</span>
                   </div>
                 </div>
                 <div className="h-5 w-px bg-slate-800" />
                 <div className="text-center">
                   <div className="text-[9px] uppercase text-slate-400">Vent</div>
                   <div className="text-xs font-bold text-sky-300">
-                    {displayBoat ? `${Math.round(displayBoat.tws)}kt/${Math.round(displayBoat.twd)}°` : "--"}
+                    {displayBoat ? `${Math.round(displayBoat.tws)} nd/${Math.round(displayBoat.twd)}°` : "--"}
                   </div>
                 </div>
                 <div className="h-5 w-px bg-slate-800" />
                 <div className="text-center">
-                  <div className="text-[9px] uppercase text-slate-400">DTF</div>
+                  <div className="text-[9px] uppercase text-slate-400">Rest.</div>
                   <div className="text-xs font-bold text-emerald-300">
-                    {displayBoat ? `${Math.round(displayBoat.dtf_nm)}NM` : "--"}
+                    {displayBoat ? `${Math.round(displayBoat.dtf_nm)} MN` : "--"}
                   </div>
                 </div>
               </div>
@@ -992,6 +997,7 @@ export const App: React.FC = () => {
                 boatClass={displayRace.boat_class}
                 compact={isLandscapeMobile}
                 previewStats={preview12h?.stats ?? null}
+                highlightTarget={viewMode === "tutorial" ? tutorial.highlightTarget : "none"}
                 onPreviewHeading={setPreviewHeading}
                 onUpdateControl={activeUpdateControl}
                 onOpenSails={() => setMobilePanel("sails")}
@@ -1009,6 +1015,8 @@ export const App: React.FC = () => {
             polar={displayPolar}
             orders={displayOrders}
             routeWaypoints={activeRouteWaypoints}
+            highlightTarget={viewMode === "tutorial" ? tutorial.highlightTarget : "none"}
+            recommendedSail={viewMode === "tutorial" ? tutorial.recommendedSail : undefined}
             isOnlineMode={viewMode === "online"}
             pickingWaypoint={pickingWaypoint}
             pickedCoords={pickedCoords}
@@ -1073,20 +1081,20 @@ export const App: React.FC = () => {
                   <strong className="text-white">{Math.round(displayBoat.heading)}°</strong>
                 </span>
                 <span>
-                  <span className="text-slate-400">TWA </span>
+                  <span className="text-slate-400">ANGLE </span>
                   <strong className="text-amber-300">{Math.round(displayBoat.twa)}°</strong>
                 </span>
                 <span>
                   <span className="text-slate-400">VIT </span>
-                  <strong className="text-cyan-300">{displayBoat.speed.toFixed(1)} kt</strong>
+                  <strong className="text-cyan-300">{displayBoat.speed.toFixed(1)} nd</strong>
                 </span>
                 <span>
                   <span className="text-slate-400">VENT </span>
-                  <strong className="text-sky-300">{displayBoat.tws.toFixed(1)} kt</strong>
+                  <strong className="text-sky-300">{displayBoat.tws.toFixed(1)} nd</strong>
                 </span>
                 <span>
-                  <span className="text-slate-400">DTF </span>
-                  <strong className="text-emerald-300">{displayBoat.dtf_nm.toFixed(1)} NM</strong>
+                  <span className="text-slate-400">REST. </span>
+                  <strong className="text-emerald-300">{displayBoat.dtf_nm.toFixed(1)} MN</strong>
                 </span>
               </div>
             )}

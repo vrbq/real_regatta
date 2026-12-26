@@ -243,71 +243,117 @@ export function getTutorialWindGrid(
   };
 }
 
+export type TutorialHighlightTarget = "none" | "wheel" | "sails" | "twa" | "resume";
+
 export interface TutorialStepDef {
   id: number;
   gateIndex: number;
   title: string;
   explanation: string;
   objective: string;
+  actionPrompt: string;
+  successMessage: string;
   hint: string;
+  highlightTarget: TutorialHighlightTarget;
+  recommendedSail?: Boat["current_sail"];
 }
 
 export const TUTORIAL_STEPS: TutorialStepDef[] = [
   {
     id: 0,
     gateIndex: 0,
-    title: "1. Sortir de la zone morte → Porte 1",
+    title: "1. Sortir du vent de face → Porte 1",
     explanation:
-      "Votre voilier pointe face au vent (130°) : impossible d'avancer tout droit ! Inclinez votre cap pour prendre le vent en biais, puis dirigez-vous vers la Porte 1 (marquée « 1 » en jaune).",
-    objective: "Tournez votre cap (ex : ~85° ou ~175°) pour accélérer, puis franchissez la Porte 1.",
-    hint: "En cas de vent de face, un voilier avance en biais à ~45° du vent.",
+      "Votre voilier pointe droit face au vent (zone rouge) : impossible d'avancer ! Tournez la roue du cap pour sortir de la zone rouge et prendre le vent en biais.",
+    objective: "Tournez la roue du cap (vers ~85° ou ~175°), puis franchissez la Porte 1.",
+    actionPrompt: "Tournez la roue en surbrillance pour sortir de la zone rouge.",
+    successMessage: "Bravo ! Vous sortez du vent de face — la navigation reprend !",
+    hint: "Regardez la ligne orange : elle s'allonge dès que vous quittez la zone rouge.",
+    highlightTarget: "wheel",
   },
   {
     id: 1,
     gateIndex: 1,
-    title: "2. Comprendre et tester les voiles → Porte 2",
+    title: "2. Choisir la bonne voile → Porte 2",
     explanation:
-      "Le vent arrive maintenant de côté (11 kt). Chaque voile a un rôle précis : Foc/Foc léger pour le vent de face, Code 0 pour le vent faible de côté, Gennaker pour le vent fort de côté, et Spi pour le vent dans le dos.",
-    objective: "Cliquez sur « Voir toutes les voiles » ou testez le Code 0 (aperçu + confirmation), puis franchissez la Porte 2.",
-    hint: "Vous voyez toujours la nouvelle vitesse estimée et la pénalité (-30 % pendant 5 min) avant de confirmer.",
+      "Le vent arrive maintenant sur le côté (11 nd). Chaque voile a son rôle : Foc / Foc léger face au vent, Code 0 pour le vent faible de côté, Gennaker pour le vent fort de côté, et Spinnaker vent dans le dos.",
+    objective: "Ouvrez les Voiles, sélectionnez le Code 0 et confirmez le changement, puis passez la Porte 2.",
+    actionPrompt: "Appuyez sur le bouton Voiles en surbrillance puis confirmez le Code 0.",
+    successMessage: "Code 0 hissé ! Votre voilier accélère — navigation reprise !",
+    hint: "Avant de confirmer, vous voyez toujours le gain de vitesse et la pénalité de 5 min (-30 %).",
+    highlightTarget: "sails",
+    recommendedSail: "CODE_0",
   },
   {
     id: 2,
     gateIndex: 2,
-    title: "3. Suivre le vent en mode TWA → Porte 3",
+    title: "3. Verrouiller l'angle au vent → Porte 3",
     explanation:
-      "Le vent tourne progressivement vers le Nord-Ouest. En mode Vent fixe (TWA), vous choisissez un angle par rapport au vent (ex : Travers 95° ou un angle personnalisé) : le bateau s'adapte tout seul quand le vent tourne.",
-    objective: "Essayez le mode « VENT FIXE (TWA) » (avec boutons ou angle personnalisé) et franchissez la Porte 3.",
-    hint: "Sur un long voyage transatlantique, le mode TWA évite de corriger son cap toutes les heures.",
+      "Le vent tourne progressivement vers le Nord-Ouest. En mode Vent fixe, vous verrouillez votre angle par rapport au vent : le voilier adapte son cap tout seul quand le vent tourne.",
+    objective: "Activez le verrou « Vent fixe » en surbrillance, puis franchissez la Porte 3.",
+    actionPrompt: "Cliquez sur le bouton cadenas « Vent fixe » en surbrillance.",
+    successMessage: "Mode Vent fixe activé ! Le bateau suit le vent — navigation reprise !",
+    hint: "Sur une traversée océanique, verrouiller l'angle au vent évite de corriger son cap à chaque heure.",
+    highlightTarget: "twa",
   },
   {
     id: 3,
     gateIndex: 3,
     title: "4. Monter au Nord chercher le Mistral → Porte 4",
     explanation:
-      "Regardez la carte : la Porte 4 est volontairement placée plus au Nord, au cœur du Mistral (particules vertes/jaunes à 24 kt) ! Au Sud, le vent est très mou (6 kt, bleu). Faire un détour par le vent fort fait gagner des heures !",
-    objective: "Montez au Nord-Est (cap ~65°–75°) pour attraper le Mistral sous Gennaker et franchissez la Porte 4.",
-    hint: "Sur un voilier de voyage, la route la plus courte n'est pas toujours la plus rapide : cherchez les couloirs de vent !",
+      "La Porte 4 est placée au Nord, dans le couloir de Mistral (particules vertes/jaunes à 24 nd) ! Au Sud, le vent est très mou (6 nd). Faire un détour par le vent fort fait gagner des heures.",
+    objective: "Tournez la roue vers le Nord-Est (cap ~60°–85°) pour capter le Mistral et passer la Porte 4.",
+    actionPrompt: "Tournez la roue en surbrillance vers le Nord-Est (cap entre 20° et 105°).",
+    successMessage: "Cap au Nord vers le Mistral ! Navigation reprise !",
+    hint: "En mer, la route la plus courte n'est pas toujours la plus rapide : cherchez le vent fort !",
+    highlightTarget: "wheel",
   },
   {
     id: 4,
     gateIndex: 4,
-    title: "5. Redescendre vers la Corse sous Spi → Porte 5",
+    title: "5. Redescendre vers la Corse sous Spinnaker → Porte 5",
     explanation:
-      "Une fois la Porte 4 passée dans le vent fort, redescendez vers le Sud-Est en direction de la Corse : le vent passe dans votre dos et le Spinnaker (Spi) se gonfle pour vous porter confortablement.",
+      "Porte 4 franchie ! Redescendez maintenant vers le Sud-Est en direction de la Corse : le vent passe dans votre dos et le Spinnaker se gonfle pour vous porter confortablement.",
     objective: "Mettez le cap au Sud-Est (~135°–145°) pour franchir la Porte 5.",
-    hint: "Utilisez la ligne orange pointillée pour aligner votre trajectoire sur la porte « 5 ».",
+    actionPrompt: "Tournez la roue en surbrillance vers le Sud-Est (cap entre 110° et 175°).",
+    successMessage: "Cap vers la Corse sous Spinnaker ! Navigation reprise !",
+    hint: "Alignez la ligne orange pointillée sur la porte « 5 ».",
+    highlightTarget: "wheel",
   },
   {
     id: 5,
     gateIndex: 5,
     title: "6. Dernière ligne droite → Arrivée Ajaccio !",
     explanation:
-      "Vous arrivez devant la Baie d'Ajaccio avec un beau vent portant (16 kt) sous Spi ! Gardez un léger angle (~140°–150° par rapport au vent) pour rester fluide jusqu'à la ligne verte.",
-    objective: "Franchissez la ligne d'arrivée verte (drapeau 🏁) pour voir votre temps et votre classement !",
-    hint: "Regardez votre bateau couper la ligne verte devant Ajaccio.",
+      "Vous approchez de la Baie d'Ajaccio avec un beau vent portant (16 nd) sous Spinnaker ! Gardez le cap vers la ligne verte pour boucler votre première traversée.",
+    objective: "Franchissez la ligne d'arrivée verte (drapeau 🏁) pour découvrir votre temps et votre classement !",
+    actionPrompt: "Appuyez sur « C'est parti ! » pour lancer le sprint final.",
+    successMessage: "Dernière ligne droite vers Ajaccio !",
+    hint: "Regardez votre voilier couper la ligne verte devant Ajaccio.",
+    highlightTarget: "resume",
   },
 ];
+
+export function isTutorialStepActionDone(
+  stepIndex: number,
+  boat: Boat,
+  manualSailChanged: boolean
+): boolean {
+  switch (stepIndex) {
+    case 0:
+      return Math.abs(boat.twa) >= 35;
+    case 1:
+      return manualSailChanged || boat.current_sail === "CODE_0";
+    case 2:
+      return boat.mode === "TWA";
+    case 3:
+      return boat.heading >= 20 && boat.heading <= 105;
+    case 4:
+      return boat.heading >= 110 && boat.heading <= 175;
+    default:
+      return false;
+  }
+}
 
 function segmentsIntersect(
   ax: number,

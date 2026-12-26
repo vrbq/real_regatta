@@ -302,19 +302,19 @@ export interface SailInfo {
 export const SAIL_INFO: Record<Boat["current_sail"], SailInfo> = {
   JIB: {
     id: "JIB",
-    shortLabel: "Jib",
-    name: "Foc (Jib)",
+    shortLabel: "Foc",
+    name: "Foc",
     idealAngle: "Vent de face (35°–65°)",
-    idealWind: "Vent moyen à fort (> 12 kt)",
+    idealWind: "Vent moyen à fort (> 12 nd)",
     situation:
       "Petite voile solide à l'avant : quand le vent souffle fort de face, elle encaisse sans freiner votre voilier.",
   },
   LIGHT_JIB: {
     id: "LIGHT_JIB",
-    shortLabel: "L.Jib",
+    shortLabel: "Foc lég.",
     name: "Foc léger",
     idealAngle: "Vent de face (35°–65°)",
-    idealWind: "Vent faible (< 12 kt)",
+    idealWind: "Vent faible (< 12 nd)",
     situation:
       "Même forme que le Foc mais en tissu très léger : indispensable pour continuer d'avancer face au vent quand il y a peu d'air.",
   },
@@ -323,7 +323,7 @@ export const SAIL_INFO: Record<Boat["current_sail"], SailInfo> = {
     shortLabel: "Code 0",
     name: "Code 0",
     idealAngle: "Vent de côté (65°–105°)",
-    idealWind: "Vent faible (< 14 kt)",
+    idealWind: "Vent faible (< 14 nd)",
     situation:
       "Grande voile plate qui capte le moindre souffle sur le côté : votre meilleur allié pour sortir des zones calmes.",
   },
@@ -332,14 +332,14 @@ export const SAIL_INFO: Record<Boat["current_sail"], SailInfo> = {
     shortLabel: "Genn.",
     name: "Gennaker",
     idealAngle: "Vent de côté / 3/4 arrière (70°–140°)",
-    idealWind: "Vent moyen à fort (14–26 kt)",
+    idealWind: "Vent moyen à fort (14–26 nd)",
     situation:
       "Grande voile puissante quand le vent vient du côté : elle fait glisser votre voilier rapidement sur les longs bords.",
   },
   SPI: {
     id: "SPI",
     shortLabel: "Spi",
-    name: "Spinnaker (Spi)",
+    name: "Spinnaker",
     idealAngle: "Vent dans le dos (110°–180°)",
     idealWind: "Vent arrière / portant",
     situation:

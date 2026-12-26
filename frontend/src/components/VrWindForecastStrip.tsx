@@ -8,7 +8,7 @@ interface VrWindForecastStripProps {
 }
 
 const FORECAST_STEPS = [
-  { label: "Live", hours: 0 },
+  { label: "Direct", hours: 0 },
   { label: "+3h", hours: 3 },
   { label: "+6h", hours: 6 },
   { label: "+12h", hours: 12 },
@@ -37,7 +37,7 @@ export const VrWindForecastStrip: React.FC<VrWindForecastStripProps> = ({
             : "text-slate-400 hover:bg-ocean-900 hover:text-white"
         }`}
       >
-        Off
+        Masq.
       </button>
 
       {FORECAST_STEPS.map((step) => {

@@ -79,7 +79,7 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
               orderType === "WAYPOINT" ? "bg-cyan-500 text-ocean-950" : "bg-ocean-950 text-slate-300"
             }`}
           >
-            <MapPin className="h-3.5 w-3.5" /> Waypoint
+            <MapPin className="h-3.5 w-3.5" /> Point de passage
           </button>
         </div>
 
@@ -118,7 +118,7 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
                 ? "Touchez un point sur la carte..."
                 : pickedCoords
                   ? `Point : ${pickedCoords.lat.toFixed(2)}°, ${pickedCoords.lon.toFixed(2)}° (changer)`
-                  : "Choisir le Waypoint sur la carte"}
+                  : "Choisir le point sur la carte"}
             </button>
           </div>
         )}
@@ -131,8 +131,8 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
               onChange={(e) => setMode(e.target.value as "HDG" | "TWA")}
               className="min-h-[44px] w-full rounded-lg border border-slate-700 bg-ocean-950 px-2.5 text-xs font-bold text-white"
             >
-              <option value="HDG">Cap (HDG)</option>
-              <option value="TWA">Vent (TWA)</option>
+              <option value="HDG">Cap fixe</option>
+              <option value="TWA">Angle au vent</option>
             </select>
           </div>
           <div>
@@ -174,7 +174,7 @@ export const OrdersPanel: React.FC<OrdersPanelProps> = ({
               <div className="min-w-0">
                 <div className="font-semibold">
                   {o.order_type === "TIME" ? "⏱ " : "📍 "}
-                  {o.mode} {o.target_value}°
+                  {o.mode === "HDG" ? "Cap" : "Angle vent"} {o.target_value}°
                   {o.executed && <span className="ml-1.5 text-[10px] text-emerald-400">(Exécuté)</span>}
                 </div>
                 <div className="truncate font-mono text-[10px] text-slate-400">

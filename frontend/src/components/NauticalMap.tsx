@@ -273,9 +273,9 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       const finCv = createGateBadgeImage("🏁", "#065f46", "#34d399", "#ffffff", 44);
       map.addImage("gate-finish", finCv.getContext("2d")!.getImageData(0, 0, 44, 44));
 
-      // Multi-waypoint route badges (W1..W12) & Ruler point badges (R1..R12)
+      // Multi-waypoint route badges (P1..P12) & Ruler point badges (1..12)
       for (let n = 1; n <= 12; n++) {
-        const wpCv = createGateBadgeImage(`W${n}`, "#a855f7", "#f3e8ff", "#ffffff", 40);
+        const wpCv = createGateBadgeImage(`P${n}`, "#a855f7", "#f3e8ff", "#ffffff", 40);
         map.addImage(`route-wp-${n}`, wpCv.getContext("2d")!.getImageData(0, 0, 40, 40));
         const rCv = createGateBadgeImage(String(n), "#0284c7", "#ffffff", "#ffffff", 36);
         map.addImage(`ruler-pt-${n}`, rCv.getContext("2d")!.getImageData(0, 0, 36, 36));

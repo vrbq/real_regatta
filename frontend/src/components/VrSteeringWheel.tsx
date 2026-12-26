@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Lock, Sailboat, Unlock } from "lucide-react";
 import { computePolarData, computeSignedTwa, SAIL_INFO } from "../engine/sailing";
+import type { TutorialHighlightTarget } from "../engine/tutorialMission";
 import type { Boat } from "../types";
 
 interface VrSteeringWheelProps {
@@ -8,6 +9,7 @@ interface VrSteeringWheelProps {
   boatClass?: string;
   compact?: boolean;
   previewStats?: { speedKt: number; dist12hNm: number } | null;
+  highlightTarget?: TutorialHighlightTarget;
   onUpdateControl: (payload: {
     mode?: "HDG" | "TWA";
     target_value?: number;
@@ -45,6 +47,7 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
   boatClass = "class40",
   compact = false,
   previewStats = null,
+  highlightTarget = "none",
   onUpdateControl,
   onPreviewHeading,
   onOpenSails,
@@ -198,7 +201,7 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
                   : "bg-cyan-400/95 text-ocean-950"
               }`}
             >
-              {previewStats.speedKt.toFixed(1)}kt • {Math.round(previewStats.dist12hNm)}NM/12h
+              {previewStats.speedKt.toFixed(1)} nd • {Math.round(previewStats.dist12hNm)} MN/12h
             </span>
           )}
           {headingZone === "nogo" && (
@@ -208,17 +211,28 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
           )}
           {headingZone === "vmg-up" && (
             <span className="rounded-md bg-emerald-500/90 px-1.5 py-0.5 text-[9px] font-extrabold text-ocean-950 shadow">
-              VMG ▲
+              OPT. ▲
             </span>
           )}
           {headingZone === "vmg-down" && (
             <span className="rounded-md bg-amber-400/95 px-1.5 py-0.5 text-[9px] font-extrabold text-ocean-950 shadow">
-              VMG ▼
+              OPT. ▼
             </span>
           )}
         </div>
 
-        <div className={`relative ${wheelSizeClass}`}>
+        <div
+          className={`relative rounded-full ${wheelSizeClass} ${
+            highlightTarget === "wheel"
+              ? "ring-4 ring-amber-400 animate-pulse shadow-[0_0_28px_rgba(251,191,36,0.85)]"
+              : ""
+          }`}
+        >
+          {highlightTarget === "wheel" && (
+            <span className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-ocean-950 shadow-lg">
+              👇 Tournez ici
+            </span>
+          )}
           <svg
             ref={svgRef}
             viewBox="0 0 200 200"
@@ -323,7 +337,11 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
             type="button"
             onClick={onOpenSails}
             title="Changer de voile"
-            className="absolute left-1/2 top-1/2 flex h-[44%] w-[44%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border border-cyan-400/50 bg-slate-100/95 text-ocean-950 shadow-inner transition active:scale-95"
+            className={`absolute left-1/2 top-1/2 flex h-[44%] w-[44%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border bg-slate-100/95 text-ocean-950 shadow-inner transition active:scale-95 ${
+              highlightTarget === "sails"
+                ? "border-amber-400 ring-4 ring-amber-400 animate-pulse shadow-[0_0_24px_rgba(251,191,36,0.9)]"
+                : "border-cyan-400/50"
+            }`}
           >
             <Sailboat className="h-5 w-5 text-sky-600" />
             <span className="mt-0.5 text-[9px] font-extrabold leading-none">
@@ -333,7 +351,7 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
         </div>
       </div>
 
-      {/* Adjacent VR-Style TWA Lock & Speed/Wind Pills (especially crisp in Landscape!) */}
+      {/* Adjacent VR-Style Wind-Lock & Speed/Wind Pills */}
       <div className="pointer-events-auto mb-1 flex flex-wrap items-center gap-1.5">
         <button
           type="button"
@@ -347,13 +365,20 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
               });
             }
           }}
-          title={boat.mode === "TWA" ? "Déverrouiller l'angle au vent (passer en Cap fixe)" : "Verrouiller l'angle au vent (mode TWA)"}
-          className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 font-mono text-[11px] font-bold shadow-lg backdrop-blur-md transition active:scale-95 ${
-            boat.mode === "TWA"
-              ? "border-amber-400 bg-amber-400/20 text-amber-200"
-              : "border-slate-700 bg-ocean-950/88 text-slate-200"
+          title={boat.mode === "TWA" ? "Déverrouiller l'angle au vent (passer en Cap fixe)" : "Verrouiller l'angle au vent (mode Vent fixe)"}
+          className={`relative flex min-h-[38px] items-center gap-1.5 rounded-xl border px-2.5 font-mono text-[11px] font-bold shadow-lg backdrop-blur-md transition active:scale-95 ${
+            highlightTarget === "twa"
+              ? "border-amber-300 bg-amber-400/30 text-amber-100 ring-4 ring-amber-400 animate-pulse shadow-[0_0_24px_rgba(251,191,36,0.9)]"
+              : boat.mode === "TWA"
+                ? "border-amber-400 bg-amber-400/20 text-amber-200"
+                : "border-slate-700 bg-ocean-950/88 text-slate-200"
           }`}
         >
+          {highlightTarget === "twa" && (
+            <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber-400 px-2 py-0.5 font-sans text-[9px] font-extrabold text-ocean-950 shadow">
+              👇 Vent fixe
+            </span>
+          )}
           {boat.mode === "TWA" ? <Lock className="h-3.5 w-3.5 text-amber-300" /> : <Unlock className="h-3.5 w-3.5 text-slate-400" />}
           <span>
             {Math.abs(Math.round(boat.twa))}° {tackLabel}
@@ -374,10 +399,10 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
         {compact && (
           <>
             <div className="flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-800 bg-ocean-950/88 px-2.5 font-mono text-[11px] font-bold text-sky-300 shadow-lg backdrop-blur-md">
-              💨 {boat.tws.toFixed(1)} kt
+              💨 {boat.tws.toFixed(1)} nd
             </div>
             <div className="flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-800 bg-ocean-950/88 px-2.5 font-mono text-[11px] font-bold text-cyan-300 shadow-lg backdrop-blur-md">
-              ⛵ {boat.speed.toFixed(1)} kt
+              ⛵ {boat.speed.toFixed(1)} nd
             </div>
           </>
         )}

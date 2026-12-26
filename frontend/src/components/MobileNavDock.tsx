@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { RouteWaypoint } from "../engine/navigationTools";
 import { bestSailFor, polarSpeed, SAIL_INFO, sailEfficiency } from "../engine/sailing";
+import type { TutorialHighlightTarget } from "../engine/tutorialMission";
 import type { Boat, PolarData, ScheduledOrder } from "../types";
 import { LeaderboardPanel } from "./LeaderboardPanel";
 import { OrdersPanel } from "./OrdersPanel";
@@ -26,6 +27,8 @@ interface MobileNavDockProps {
   polar: PolarData | null;
   orders: ScheduledOrder[];
   routeWaypoints?: RouteWaypoint[];
+  highlightTarget?: TutorialHighlightTarget;
+  recommendedSail?: Boat["current_sail"];
   isOnlineMode: boolean;
   pickingWaypoint: boolean;
   pickedCoords: { lat: number; lon: number } | null;
@@ -72,6 +75,8 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
   polar,
   orders,
   routeWaypoints = [],
+  highlightTarget = "none",
+  recommendedSail,
   isOnlineMode,
   pickingWaypoint,
   pickedCoords,
@@ -315,6 +320,7 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
                   const isCur = boat.current_sail === id;
                   const isPrev = pendingSail === id;
                   const isOpt = optimalSail === id;
+                  const isGuided = highlightTarget === "sails" && recommendedSail === id && !isCur;
                   return (
                     <button
                       key={id}
@@ -323,9 +329,11 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
                       className={`relative min-h-[42px] rounded-xl text-[10px] font-bold ${
                         isPrev
                           ? "bg-amber-400 text-ocean-950 ring-2 ring-amber-200"
-                          : isCur
-                            ? "bg-cyan-500 text-ocean-950"
-                            : "bg-ocean-900 text-slate-300"
+                          : isGuided
+                            ? "bg-amber-400/30 text-amber-100 ring-2 ring-amber-400 animate-pulse"
+                            : isCur
+                              ? "bg-cyan-500 text-ocean-950"
+                              : "bg-ocean-900 text-slate-300"
                       }`}
                     >
                       {isOpt && !isCur && (
@@ -353,11 +361,11 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
                     <span>
                       {sailPreview.curSpeed} →{" "}
                       <strong className={sailPreview.delta >= 0 ? "text-emerald-300" : "text-rose-300"}>
-                        {sailPreview.newSpeed} kt ({sailPreview.delta >= 0 ? "+" : ""}
+                        {sailPreview.newSpeed} nd ({sailPreview.delta >= 0 ? "+" : ""}
                         {sailPreview.delta})
                       </strong>
                     </span>
-                    <span className="text-[10px] text-amber-300">5m (-30%): {sailPreview.penaltySpeed}kt</span>
+                    <span className="text-[10px] text-amber-300">5m (-30%): {sailPreview.penaltySpeed} nd</span>
                   </div>
                   <div className="flex gap-1.5">
                     <button
@@ -366,8 +374,11 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
                         const chosen = pendingSail;
                         setPendingSail(null);
                         await onUpdateControl({ sail_mode: "MANUAL", current_sail: chosen });
+                        if (highlightTarget === "sails") onChangePanel("none");
                       }}
-                      className="flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500 text-xs font-bold text-ocean-950"
+                      className={`flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500 text-xs font-bold text-ocean-950 ${
+                        highlightTarget === "sails" ? "ring-2 ring-amber-300 animate-pulse" : ""
+                      }`}
                     >
                       <Check className="h-4 w-4" /> Confirmer
                     </button>
@@ -487,7 +498,7 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
           {
             id: "steer" as const,
             label: boat ? `${Math.round(boat.heading)}°` : "Barre",
-            sub: boat?.mode === "TWA" ? "TWA" : "Cap",
+            sub: boat?.mode === "TWA" ? "Vent" : "Cap",
             icon: <Compass className="h-4 w-4" />,
           },
           {
@@ -499,13 +510,18 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
           {
             id: "polar" as const,
             label: "Polaire",
-            sub: "VMG",
+            sub: "Allure",
             icon: <Activity className="h-4 w-4" />,
           },
           {
             id: "orders" as const,
-            label: "Ordres",
-            sub: orders.filter((o) => !o.executed).length > 0 ? `${orders.filter((o) => !o.executed).length}` : "Auto",
+            label: "Route",
+            sub:
+              orders.filter((o) => !o.executed).length > 0
+                ? `${orders.filter((o) => !o.executed).length}`
+                : routeWaypoints.length > 0
+                  ? `${routeWaypoints.length} pt${routeWaypoints.length > 1 ? "s" : ""}`
+                  : "Auto",
             icon: <Clock className="h-4 w-4" />,
           },
           {
@@ -516,15 +532,18 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
           },
         ].map((btn) => {
           const isOpen = activePanel === btn.id;
+          const isHighlighted = highlightTarget === "sails" && btn.id === "sails" && !isOpen;
           return (
             <button
               key={btn.id}
               type="button"
               onClick={() => togglePanel(btn.id)}
               className={`flex min-h-[52px] flex-col items-center justify-center rounded-xl transition active:scale-95 ${
-                isOpen
-                  ? "bg-cyan-500 text-ocean-950 shadow-lg shadow-cyan-500/25"
-                  : "bg-ocean-900/70 text-slate-300"
+                isHighlighted
+                  ? "bg-amber-400 text-ocean-950 ring-2 ring-amber-200 animate-pulse shadow-lg shadow-amber-400/40"
+                  : isOpen
+                    ? "bg-cyan-500 text-ocean-950 shadow-lg shadow-cyan-500/25"
+                    : "bg-ocean-900/70 text-slate-300"
               }`}
             >
               {btn.icon}

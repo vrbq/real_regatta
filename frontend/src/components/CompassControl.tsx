@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Compass, FlipHorizontal2, Sailboat, X } from "lucide-react";
 import { bestSailFor, computePolarData, computeSignedTwa, polarSpeed, SAIL_INFO, sailEfficiency } from "../engine/sailing";
+import type { TutorialHighlightTarget } from "../engine/tutorialMission";
 import type { Boat } from "../types";
 
 interface CompassControlProps {
   boat: Boat;
   boatClass?: string;
+  highlightTarget?: TutorialHighlightTarget;
+  recommendedSail?: Boat["current_sail"];
   onPreviewHeading?: (hdg: number | null) => void;
   onUpdateControl: (payload: {
     mode?: "HDG" | "TWA";
@@ -40,6 +43,8 @@ function compassArcPath(cx: number, cy: number, r: number, startDeg: number, end
 export const CompassControl: React.FC<CompassControlProps> = ({
   boat,
   boatClass = "class40",
+  highlightTarget = "none",
+  recommendedSail,
   onPreviewHeading,
   onUpdateControl,
 }) => {
@@ -181,34 +186,38 @@ export const CompassControl: React.FC<CompassControlProps> = ({
         </div>
       )}
 
-      {/* HDG vs TWA Mode Toggle */}
+      {/* Cap fixe vs Vent fixe Mode Toggle */}
       <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-ocean-900/90 p-1">
         <button
           type="button"
           onClick={() => void commitValue("HDG", boat.heading)}
           className={`min-h-[44px] rounded-lg text-xs font-bold transition ${
-            boat.mode === "HDG"
-              ? "bg-cyan-500 text-ocean-950 shadow"
-              : "text-slate-300 hover:text-white"
+            highlightTarget === "wheel" && boat.mode === "TWA"
+              ? "bg-amber-400 text-ocean-950 ring-2 ring-amber-200 animate-pulse"
+              : boat.mode === "HDG"
+                ? "bg-cyan-500 text-ocean-950 shadow"
+                : "text-slate-300 hover:text-white"
           }`}
         >
-          CAP FIXE (HDG)
+          CAP FIXE
         </button>
         <button
           type="button"
           onClick={() => void commitValue("TWA", boat.twa === 0 ? 45 : boat.twa)}
           className={`min-h-[44px] rounded-lg text-xs font-bold transition ${
-            boat.mode === "TWA"
-              ? "bg-amber-400 text-ocean-950 shadow"
-              : "text-slate-300 hover:text-white"
+            highlightTarget === "twa"
+              ? "bg-amber-400 text-ocean-950 ring-4 ring-amber-300 animate-pulse shadow-[0_0_20px_rgba(251,191,36,0.85)]"
+              : boat.mode === "TWA"
+                ? "bg-amber-400 text-ocean-950 shadow"
+                : "text-slate-300 hover:text-white"
           }`}
         >
-          VENT FIXE (TWA)
+          {highlightTarget === "twa" ? "👇 VENT FIXE" : "VENT FIXE"}
         </button>
       </div>
 
       {boat.mode === "HDG" ? (
-        /* Geographic Compass Rose for HDG mode with VMG & No-Go colored arcs */
+        /* Geographic Compass Rose for Cap fixe mode with optimal & No-Go colored arcs */
         <div className="flex flex-col items-center">
           <svg
             ref={svgRef}
@@ -216,7 +225,11 @@ export const CompassControl: React.FC<CompassControlProps> = ({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            className="h-36 w-36 touch-none select-none cursor-grab active:cursor-grabbing"
+            className={`h-36 w-36 rounded-full touch-none select-none cursor-grab active:cursor-grabbing ${
+              highlightTarget === "wheel"
+                ? "ring-4 ring-amber-400 animate-pulse shadow-[0_0_24px_rgba(251,191,36,0.85)]"
+                : ""
+            }`}
           >
             <circle cx="90" cy="90" r="78" fill="#07162a" stroke="#1e3a5f" strokeWidth="2.5" />
 
@@ -228,7 +241,7 @@ export const CompassControl: React.FC<CompassControlProps> = ({
               strokeWidth="16"
               strokeOpacity="0.34"
             />
-            {/* Optimal VMG Upwind Arcs (Emerald) */}
+            {/* Optimal Upwind Arcs (Emerald) */}
             <path
               d={compassArcPath(90, 90, 66, boat.twd - vmgAngles.up - 6, boat.twd - vmgAngles.up + 6)}
               fill="none"
@@ -245,7 +258,7 @@ export const CompassControl: React.FC<CompassControlProps> = ({
               strokeOpacity="0.58"
               strokeLinecap="round"
             />
-            {/* Optimal VMG Downwind Arcs (Amber) */}
+            {/* Optimal Downwind Arcs (Amber) */}
             <path
               d={compassArcPath(90, 90, 66, boat.twd - vmgAngles.down - 6, boat.twd - vmgAngles.down + 6)}
               fill="none"
@@ -286,14 +299,14 @@ export const CompassControl: React.FC<CompassControlProps> = ({
             <text x="90" y="88" textAnchor="middle" fill="#ffffff" fontSize="13" fontWeight="bold" fontFamily="monospace">
               {Math.round(wrap360(localVal))}°
             </text>
-            <text x="90" y="102" textAnchor="middle" fill={headingZone === "nogo" ? "#fb7185" : headingZone === "vmg-up" ? "#34d399" : headingZone === "vmg-down" ? "#fbbf24" : "#64748b"} fontSize="7.5" fontWeight="bold">
-              {headingZone === "nogo" ? "NO-GO" : headingZone === "vmg-up" ? "VMG ▲" : headingZone === "vmg-down" ? "VMG ▼" : "CAP"}
+            <text x="90" y="102" textAnchor="middle" fill={headingZone === "nogo" ? "#fb7185" : headingZone === "vmg-up" ? "#34d399" : headingZone === "vmg-down" ? "#fbbf24" : "#64748b"} fontSize="7.2" fontWeight="bold">
+              {headingZone === "nogo" ? "FACE VENT" : headingZone === "vmg-up" ? "OPT. ▲" : headingZone === "vmg-down" ? "OPT. ▼" : "CAP"}
             </text>
           </svg>
           <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-[9px] text-slate-400">
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-rose-500" /> Face vent</span>
-            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-400" /> VMG Près ({vmgAngles.up}°)</span>
-            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-400" /> VMG Portant ({vmgAngles.down}°)</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-400" /> Opt. Près ({vmgAngles.up}°)</span>
+            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-400" /> Opt. Portant ({vmgAngles.down}°)</span>
           </div>
         </div>
       ) : (
@@ -410,7 +423,13 @@ export const CompassControl: React.FC<CompassControlProps> = ({
       </div>
 
       {/* Sail Selection with Situation Info & Preview/Confirmation */}
-      <div className="space-y-2 rounded-xl border border-slate-800 bg-ocean-900/60 p-2.5">
+      <div
+        className={`space-y-2 rounded-xl border bg-ocean-900/60 p-2.5 ${
+          highlightTarget === "sails"
+            ? "border-amber-400 ring-2 ring-amber-400/70 shadow-[0_0_20px_rgba(251,191,36,0.35)]"
+            : "border-slate-800"
+        }`}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
             <Sailboat className="h-4 w-4 text-cyan-400" />
@@ -500,9 +519,11 @@ export const CompassControl: React.FC<CompassControlProps> = ({
                 className={`relative min-h-[42px] rounded-lg text-[10px] font-bold transition ${
                   isSelectedPreview
                     ? "bg-amber-400 text-ocean-950 ring-2 ring-amber-200"
-                    : isCurrent
-                      ? "bg-cyan-500 text-ocean-950"
-                      : "bg-ocean-950/80 text-slate-300 hover:bg-ocean-800"
+                    : highlightTarget === "sails" && recommendedSail === id && !isCurrent
+                      ? "bg-amber-400/30 text-amber-100 ring-2 ring-amber-400 animate-pulse"
+                      : isCurrent
+                        ? "bg-cyan-500 text-ocean-950"
+                        : "bg-ocean-950/80 text-slate-300 hover:bg-ocean-800"
                 }`}
               >
                 {isOpt && !isCurrent && (

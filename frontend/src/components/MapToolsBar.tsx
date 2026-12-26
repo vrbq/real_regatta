@@ -182,7 +182,7 @@ export const MapToolsBar: React.FC<MapToolsBarProps> = ({
         <div
           className={`pointer-events-auto fixed z-30 flex flex-wrap items-center gap-1.5 rounded-2xl border border-sky-400/60 bg-ocean-950/94 px-2.5 py-1.5 text-xs shadow-2xl backdrop-blur-md ${bannerPosClass}`}
         >
-          <span className="font-bold text-sky-300">📏 Règle</span>
+            <span className="font-bold text-sky-300">📏 Règle</span>
           {rulerPoints.length < 2 ? (
             <span className="text-[11px] text-slate-300">
               {rulerPoints.length === 0
@@ -191,7 +191,7 @@ export const MapToolsBar: React.FC<MapToolsBarProps> = ({
             </span>
           ) : (
             <div className="flex items-center gap-2 font-mono text-[11px] font-bold">
-              <span className="text-white">{rulerMetrics.totalNm} NM</span>
+              <span className="text-white">{rulerMetrics.totalNm} MN</span>
               {rulerMetrics.lastBearingDeg !== null && (
                 <span className="text-amber-300">Cap {rulerMetrics.lastBearingDeg}°</span>
               )}
@@ -251,14 +251,14 @@ export const MapToolsBar: React.FC<MapToolsBarProps> = ({
         <div
           className={`pointer-events-auto fixed z-30 flex flex-wrap items-center gap-1.5 rounded-2xl border border-purple-400/60 bg-ocean-950/94 px-2.5 py-1.5 text-xs shadow-2xl backdrop-blur-md ${bannerPosClass}`}
         >
-          <span className="font-bold text-purple-300">🧭 Route WP</span>
+          <span className="font-bold text-purple-300">🧭 Route</span>
           {routeWaypoints.length === 0 ? (
             <span className="text-[11px] text-slate-300">
-              Touchez la carte pour poser W1, W2…
+              Touchez la carte pour poser P1, P2…
             </span>
           ) : (
             <span className="font-mono text-[11px] font-bold text-white">
-              {routeWaypoints.length} WP • {routeDistNm} NM
+              {routeWaypoints.length} {routeWaypoints.length > 1 ? "pts" : "pt"} • {routeDistNm} MN
             </span>
           )}
 
