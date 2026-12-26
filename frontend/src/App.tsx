@@ -678,6 +678,9 @@ export const App: React.FC = () => {
           map={mapInstance}
           offsetHours={weatherOffsetHours}
           visible={windVisible}
+          historicalBaseTimestampMs={
+            viewMode === "historical" && historical.activeState ? historical.activeState.simTimeMs : null
+          }
           customGridProvider={viewMode === "tutorial" ? tutorial.gridProvider : undefined}
         />
       </div>
@@ -799,9 +802,17 @@ export const App: React.FC = () => {
                 : "left-2 right-2 top-[56px]"
           }`}
         >
-          <span className="shrink-0 font-mono text-[10px] font-bold text-purple-200">
+          <span className="flex shrink-0 items-center gap-1 font-mono text-[10px] font-bold text-purple-200">
             {formatHistoricalDate(historical.activeState.simTimeMs, historical.activeState.simStartMs)}
             {historical.myBoat?.rank ? ` • #${historical.myBoat.rank}/${historical.fleet.length}` : ""}
+            {historical.windSource === "era5-real" && (
+              <span
+                className="rounded bg-emerald-500/20 px-1 py-0.5 text-[8px] font-bold text-emerald-300"
+                title="Vents réels historiques ERA5 (Open-Meteo)"
+              >
+                ERA5
+              </span>
+            )}
           </span>
           <div className="flex shrink-0 items-center gap-1">
             <button

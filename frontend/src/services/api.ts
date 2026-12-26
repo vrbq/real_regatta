@@ -112,6 +112,22 @@ export const weatherApi = {
     apiFetch<WeatherGrid>(
       `/api/weather/grid?min_lat=${minLat.toFixed(3)}&max_lat=${maxLat.toFixed(3)}&min_lon=${minLon.toFixed(3)}&max_lon=${maxLon.toFixed(3)}&offset_hours=${offsetHours}&nx=${nx}&ny=${ny}`
     ),
+  getHistoricalPoint: (lat: number, lon: number, timestampIso: string) =>
+    apiFetch<WeatherPoint>(
+      `/api/weather/historical-point?lat=${encodeURIComponent(lat.toFixed(3))}&lon=${encodeURIComponent(lon.toFixed(3))}&timestamp=${encodeURIComponent(timestampIso)}`
+    ),
+  getHistoricalGrid: (
+    minLat: number,
+    maxLat: number,
+    minLon: number,
+    maxLon: number,
+    timestampIso: string,
+    nx = 24,
+    ny = 18
+  ) =>
+    apiFetch<WeatherGrid>(
+      `/api/weather/historical-grid?min_lat=${minLat.toFixed(3)}&max_lat=${maxLat.toFixed(3)}&min_lon=${minLon.toFixed(3)}&max_lon=${maxLon.toFixed(3)}&timestamp=${encodeURIComponent(timestampIso)}&nx=${nx}&ny=${ny}`
+    ),
 };
 
 export const racesApi = {

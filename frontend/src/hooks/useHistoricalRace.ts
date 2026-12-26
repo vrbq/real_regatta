@@ -22,7 +22,19 @@ import {
   sailEfficiency,
 } from "../engine/sailing";
 import { getIceLimitLat, isInsideIceZone } from "../engine/weatherOverlay";
+import { weatherApi } from "../services/api";
 import type { Boat, PolarData, ProjectionPoint, TrackPoint } from "../types";
+
+interface RealWindSample {
+  tws: number;
+  twd: number;
+  u: number;
+  v: number;
+  source: string;
+  lat: number;
+  lon: number;
+  simTimeMs: number;
+}
 
 export interface HistoricalRaceState {
   slug: string;
@@ -120,14 +132,15 @@ function stepHistoricalPlayerBoat(
   routeWaypoints: RouteWaypoint[],
   dtSimSec: number,
   simTimeMs: number,
-  simStartMs: number
+  simStartMs: number,
+  windOverride?: { tws: number; twd: number } | null
 ): { boat: Boat; routeWaypoints: RouteWaypoint[] } {
   if (boat.finish_time) return { boat, routeWaypoints };
   const race = edition.race;
   const elapsedH = Math.max(0, (simTimeMs - simStartMs) / 3600_000);
-  // Modulate synoptic weather smoothly over the multi-month race
+  // Use real ERA5 historical wind when available, else synoptic fallback
   const weatherH = elapsedH % 120;
-  const wind = computeWindAt(boat.lat, boat.lon, weatherH);
+  const wind = windOverride ?? computeWindAt(boat.lat, boat.lon, weatherH);
 
   let remainingWps = routeWaypoints;
   let mode = boat.mode;
@@ -216,6 +229,10 @@ export function useHistoricalRace(active: boolean, activeSlug: string | null) {
   const histMapRef = useRef(histMap);
   histMapRef.current = histMap;
 
+  const realWindRef = useRef<RealWindSample | null>(null);
+  const fetchingWindRef = useRef(false);
+  const [windSource, setWindSource] = useState<"era5-real" | "synoptic">("synoptic");
+
   useEffect(() => {
     const id = window.setTimeout(() => saveHistoricalStates(histMap), 400);
     return () => window.clearTimeout(id);
@@ -228,9 +245,57 @@ export function useHistoricalRace(active: boolean, activeSlug: string | null) {
 
   const activeState = activeSlug ? histMap[activeSlug] || null : null;
 
+  // Keep player boat wind synced with real ERA5 historical reanalysis for the exact date & position
+  const activeLat = activeState?.boat.lat ?? null;
+  const activeLon = activeState?.boat.lon ?? null;
+  const activeSimMs = activeState?.simTimeMs ?? null;
+
+  useEffect(() => {
+    if (!active || !activeSlug || activeLat === null || activeLon === null || activeSimMs === null) {
+      return;
+    }
+    const prev = realWindRef.current;
+    const movedDeg = prev ? Math.hypot(activeLat - prev.lat, activeLon - prev.lon) : 999;
+    const elapsedH = prev ? Math.abs(activeSimMs - prev.simTimeMs) / 3600_000 : 999;
+    if (prev && movedDeg < 0.5 && elapsedH < 2.0) return;
+    if (fetchingWindRef.current) return;
+
+    let cancelled = false;
+    fetchingWindRef.current = true;
+    const targetIso = new Date(activeSimMs).toISOString();
+
+    weatherApi
+      .getHistoricalPoint(activeLat, activeLon, targetIso)
+      .then((wp) => {
+        if (cancelled) return;
+        realWindRef.current = {
+          tws: wp.tws,
+          twd: wp.twd,
+          u: wp.u,
+          v: wp.v,
+          source: wp.source,
+          lat: activeLat,
+          lon: activeLon,
+          simTimeMs: activeSimMs,
+        };
+        setWindSource(wp.source === "era5-real" ? "era5-real" : "synoptic");
+      })
+      .catch(() => {
+        // Keep previous sample or synoptic fallback seamlessly
+      })
+      .finally(() => {
+        fetchingWindRef.current = false;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [active, activeSlug, activeLat, activeLon, activeSimMs]);
+
   const startOrResumeHistorical = useCallback((slug: string) => {
     const ed = HISTORICAL_EDITIONS.find((e) => e.slug === slug);
     if (!ed) return;
+    realWindRef.current = null;
     setHistMap((prev) => {
       if (prev[slug]) return prev;
       const next = { ...prev, [slug]: createInitialHistoricalState(ed) };
@@ -261,7 +326,15 @@ export function useHistoricalRace(active: boolean, activeSlug: string | null) {
 
         const dtSimSec = st.speedMultiplier * (tickMs / 1000);
         const nextSimMs = st.simTimeMs + dtSimSec * 1000;
-        const stepped = stepHistoricalPlayerBoat(ed, st.boat, st.routeWaypoints || [], dtSimSec, nextSimMs, st.simStartMs);
+        const stepped = stepHistoricalPlayerBoat(
+          ed,
+          st.boat,
+          st.routeWaypoints || [],
+          dtSimSec,
+          nextSimMs,
+          st.simStartMs,
+          realWindRef.current
+        );
         const nextBoat = stepped.boat;
         const lastTp = st.track[st.track.length - 1];
         const nextTrack =
@@ -318,7 +391,7 @@ export function useHistoricalRace(active: boolean, activeSlug: string | null) {
             : st.boat.target_value;
 
         const weatherH = Math.max(0, (st.simTimeMs - st.simStartMs) / 3600_000) % 120;
-        const wind = computeWindAt(st.boat.lat, st.boat.lon, weatherH);
+        const wind = realWindRef.current ?? computeWindAt(st.boat.lat, st.boat.lon, weatherH);
         const heading = mode === "TWA" ? headingFromTwa(wind.twd, target) : normalizeAngle(target);
         const signedTwa = computeSignedTwa(heading, wind.twd);
         const sailMode = payload.sail_mode ?? st.boat.sail_mode;
@@ -455,7 +528,15 @@ export function useHistoricalRace(active: boolean, activeSlug: string | null) {
         const added: TrackPoint[] = [];
         for (let i = 0; i < steps; i++) {
           curMs += stepSec * 1000;
-          const stepped = stepHistoricalPlayerBoat(ed, curBoat, curWps, stepSec, curMs, st.simStartMs);
+          const stepped = stepHistoricalPlayerBoat(
+            ed,
+            curBoat,
+            curWps,
+            stepSec,
+            curMs,
+            st.simStartMs,
+            realWindRef.current
+          );
           curBoat = stepped.boat;
           curWps = stepped.routeWaypoints;
           added.push({
@@ -548,6 +629,7 @@ export function useHistoricalRace(active: boolean, activeSlug: string | null) {
     projection,
     polar,
     historicalTracksGeoJson,
+    windSource,
     startOrResumeHistorical,
     stopHistoricalRace,
     updateControl,

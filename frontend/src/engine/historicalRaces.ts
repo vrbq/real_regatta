@@ -1,5 +1,8 @@
+import vg2024TracksRaw from "../data/vg2024_tracks.json";
 import type { Boat, Checkpoint } from "../types";
 import { bearingDeg, computeDtfNm, distanceNm, type RaceConfig } from "./sailing";
+
+const VG2024_REAL_TRACKS = vg2024TracksRaw as unknown as Record<string, [number, number, number][]>;
 
 export interface HistoricalWaypoint {
   /** Elapsed hours since race start (10 Nov 2024 12:02 UTC / 13:02 FR) */
@@ -17,6 +20,7 @@ export interface HistoricalCompetitor {
   officialTimeLabel: string;
   totalHours: number;
   color: string;
+  capeSplitHours: number[];
   waypoints: HistoricalWaypoint[];
 }
 
@@ -401,27 +405,40 @@ function buildWaypointsForSkipper(s: SkipperSpec): HistoricalWaypoint[] {
   ];
 }
 
+function loadRealWaypointsForSkipper(s: SkipperSpec): HistoricalWaypoint[] {
+  const real = VG2024_REAL_TRACKS[s.skipper];
+  if (real && real.length >= 20) {
+    return real.map(([tHours, lat, lon]) => ({ tHours, lat, lon }));
+  }
+  return buildWaypointsForSkipper(s);
+}
+
 export const HISTORICAL_EDITIONS: HistoricalEdition[] = [
   {
     slug: "vendee-globe-2024",
     year: 2024,
     name: "Vendée Globe 2024-2025",
-    subtitle: "Départ 10 nov. 2024 • 15 skippers officiels",
+    subtitle: "15 skippers • Traces GPS réelles (2 pts/jour) • Vents réels ERA5",
     description:
-      "Prenez le départ des Sables-d'Olonne en même temps que Charlie Dalin (64j 19h), Yoann Richomme, Sébastien Simon, Justine Mettraux, Jean Le Cam et Violette Dorange, sur leurs vrais temps de passage aux 3 grands caps !",
+      "Prenez le départ des Sables-d'Olonne le 10 nov. 2024 face aux vraies traces GPS (toutes les 12h, 130 à 182 points/skipper) de Charlie Dalin, Yoann Richomme, Sébastien Simon, Justine Mettraux, Jean Le Cam et Violette Dorange, avec les vents réels ERA5 de la course !",
     startIso: VENDEE_GLOBE_2024_START_ISO,
     race: VENDEE_GLOBE_2024_RACE,
-    competitors: SKIPPERS_2024.map((s) => ({
-      id: s.id,
-      skipper: s.skipper,
-      boatName: s.boatName,
-      flag: s.flag,
-      officialRank: s.officialRank,
-      officialTimeLabel: s.officialTimeLabel,
-      totalHours: s.finishH,
-      color: s.color,
-      waypoints: buildWaypointsForSkipper(s),
-    })),
+    competitors: SKIPPERS_2024.map((s) => {
+      const waypoints = loadRealWaypointsForSkipper(s);
+      const finishH = waypoints.length > 0 ? Math.max(s.finishH, waypoints[waypoints.length - 1].tHours) : s.finishH;
+      return {
+        id: s.id,
+        skipper: s.skipper,
+        boatName: s.boatName,
+        flag: s.flag,
+        officialRank: s.officialRank,
+        officialTimeLabel: s.officialTimeLabel,
+        totalHours: finishH,
+        color: s.color,
+        capeSplitHours: [s.eqOutH, s.bonneEspH, s.leeuwinH, s.hornH, s.eqBackH, finishH],
+        waypoints,
+      };
+    }),
   },
 ];
 
@@ -478,10 +495,9 @@ export function sampleHistoricalCompetitor(
     }
   }
 
-  // Determine checkpoint index based on waypoint split indices (5=EqOut, 9=BonneEsp, 13=Leeuwin, 18=Horn, 22=EqBack, 26=Finish)
-  const splitHours = [wps[5].tHours, wps[9].tHours, wps[13].tHours, wps[18].tHours, wps[22].tHours, comp.totalHours];
+  // Determine checkpoint index based on official cape split hours
   let nextIdx = 0;
-  for (const h of splitHours) {
+  for (const h of comp.capeSplitHours) {
     if (clampedH >= h) nextIdx++;
   }
 

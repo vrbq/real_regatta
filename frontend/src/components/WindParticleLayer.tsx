@@ -8,6 +8,7 @@ interface WindParticleLayerProps {
   map: MapLibreMap | null;
   offsetHours: number;
   visible?: boolean;
+  historicalBaseTimestampMs?: number | null;
   customGridProvider?: (
     minLat: number,
     maxLat: number,
@@ -63,14 +64,23 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
   map,
   offsetHours,
   visible = true,
+  historicalBaseTimestampMs = null,
   customGridProvider,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const gridRef = useRef<WeatherGrid | null>(null);
   const offsetRef = useRef<number>(offsetHours);
   const providerRef = useRef(customGridProvider);
+  // Quantize historical timestamp to 3-hour buckets so high speed multipliers don't spam fetches
+  const historicalBucketMs =
+    historicalBaseTimestampMs !== null
+      ? Math.floor((historicalBaseTimestampMs + offsetHours * 3600_000) / (3 * 3600_000)) *
+        (3 * 3600_000)
+      : null;
+  const historicalBucketRef = useRef<number | null>(historicalBucketMs);
   offsetRef.current = offsetHours;
   providerRef.current = customGridProvider;
+  historicalBucketRef.current = historicalBucketMs;
 
   useEffect(() => {
     if (!map || !visible) return;
@@ -125,7 +135,19 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
         return;
       }
       try {
-        const g = await weatherApi.getGrid(minLat, maxLat, minLon, maxLon, offsetRef.current, 24, 18);
+        const histMs = historicalBucketRef.current;
+        const g =
+          histMs !== null
+            ? await weatherApi.getHistoricalGrid(
+                minLat,
+                maxLat,
+                minLon,
+                maxLon,
+                new Date(histMs).toISOString(),
+                24,
+                18
+              )
+            : await weatherApi.getGrid(minLat, maxLat, minLon, maxLon, offsetRef.current, 24, 18);
         if (!isDisposed) {
           gridRef.current = g;
         }
@@ -250,7 +272,7 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
     };
   }, [map, visible]);
 
-  // Refetch grid immediately when offsetHours or customGridProvider changes
+  // Refetch grid immediately when offsetHours, historicalBucketMs, or customGridProvider changes
   useEffect(() => {
     if (!map || !visible) return;
     let cancelled = false;
@@ -263,8 +285,20 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
       gridRef.current = customGridProvider(minLat, maxLat, minLon, maxLon, offsetHours);
       return;
     }
-    weatherApi
-      .getGrid(minLat, maxLat, minLon, maxLon, offsetHours, 24, 18)
+    const fetchPromise =
+      historicalBucketMs !== null
+        ? weatherApi.getHistoricalGrid(
+            minLat,
+            maxLat,
+            minLon,
+            maxLon,
+            new Date(historicalBucketMs).toISOString(),
+            24,
+            18
+          )
+        : weatherApi.getGrid(minLat, maxLat, minLon, maxLon, offsetHours, 24, 18);
+
+    fetchPromise
       .then((g) => {
         if (!cancelled) gridRef.current = g;
       })
@@ -306,7 +340,7 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [map, offsetHours, visible, customGridProvider]);
+  }, [map, offsetHours, historicalBucketMs, visible, customGridProvider]);
 
   if (!visible) return null;
 
