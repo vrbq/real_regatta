@@ -6,6 +6,7 @@ import {
   Flag,
   Globe,
   GraduationCap,
+  History,
   LogIn,
   LogOut,
   Play,
@@ -14,7 +15,9 @@ import {
   Users,
 } from "lucide-react";
 import type { User as FirebaseUser } from "firebase/auth";
+import { formatHistoricalDate, HISTORICAL_EDITIONS } from "../engine/historicalRaces";
 import { RACES } from "../engine/sailing";
+import type { HistoricalRaceState } from "../hooks/useHistoricalRace";
 import type { SoloRaceState } from "../hooks/useSoloRaces";
 import type { RaceSummary } from "../types";
 
@@ -22,6 +25,7 @@ interface HomeMenuProps {
   user: FirebaseUser | null;
   onlineRaces: RaceSummary[];
   soloMap: Record<string, SoloRaceState>;
+  histMap: Record<string, HistoricalRaceState>;
   bestTutorialMinutes: number | null;
   onSignIn: () => void;
   onLogout: () => void;
@@ -29,6 +33,8 @@ interface HomeMenuProps {
   onAbandonOnlineRace: (raceId: number) => Promise<void>;
   onOpenSoloRace: (slug: string) => void;
   onStopSoloRace: (slug: string) => void;
+  onOpenHistoricalRace: (slug: string) => void;
+  onStopHistoricalRace: (slug: string) => void;
   onStartTutorial: () => void;
   onOpenGlossary: () => void;
 }
@@ -43,6 +49,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   user,
   onlineRaces,
   soloMap,
+  histMap,
   bestTutorialMinutes,
   onSignIn,
   onLogout,
@@ -50,6 +57,8 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onAbandonOnlineRace,
   onOpenSoloRace,
   onStopSoloRace,
+  onOpenHistoricalRace,
+  onStopHistoricalRace,
   onStartTutorial,
   onOpenGlossary,
 }) => {
@@ -152,6 +161,113 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
             >
               <BookOpen className="h-4 w-4" /> Ouvrir le glossaire
             </button>
+          </div>
+        </section>
+
+        {/* Course Historique Section (Vendée Globe 2024-2025) */}
+        <section className="mb-8">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-bold text-white md:text-lg">
+              <History className="h-5 w-5 text-purple-400" />
+              Course Historique — Mesurez-vous aux vrais skippers
+            </h2>
+            <span className="rounded-full bg-purple-500/20 px-2.5 py-0.5 text-[10px] font-bold text-purple-200 ring-1 ring-purple-400/40">
+              Édition 2024-2025
+            </span>
+          </div>
+
+          <div className="grid gap-4">
+            {HISTORICAL_EDITIONS.map((ed) => {
+              const saved = histMap[ed.slug];
+              const stopKey = `hist-${ed.slug}`;
+              return (
+                <div
+                  key={ed.slug}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-purple-400/40 bg-gradient-to-br from-purple-500/15 via-ocean-900/90 to-ocean-950 p-5 shadow-xl md:flex-row md:items-center"
+                >
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+                        🏆 Record : Charlie Dalin (64j 19h 22m)
+                      </span>
+                      <span className="text-[11px] font-semibold text-purple-200">
+                        {ed.subtitle}
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-extrabold text-white">{ed.name}</h3>
+                    <p className="text-xs leading-relaxed text-slate-300">{ed.description}</p>
+                    <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] text-slate-300">
+                      {ed.competitors.slice(0, 6).map((c) => (
+                        <span
+                          key={c.id}
+                          className="rounded-lg border border-slate-700/80 bg-ocean-950/70 px-2 py-0.5"
+                        >
+                          {c.flag} {c.skipper} ({c.officialTimeLabel})
+                        </span>
+                      ))}
+                      <span className="rounded-lg bg-ocean-950/50 px-2 py-0.5 text-purple-300">
+                        +{ed.competitors.length - 6} autres skippers…
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 flex-col gap-2 md:w-64">
+                    {saved && (
+                      <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-center font-mono text-xs font-bold text-emerald-200">
+                        En cours : {formatHistoricalDate(saved.simTimeMs, saved.simStartMs)} •{" "}
+                        {Math.round(saved.boat.dtf_nm)} MN
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenHistoricalRace(ed.slug)}
+                      className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-purple-400 text-sm font-extrabold text-ocean-950 shadow-lg shadow-purple-500/20 transition hover:bg-purple-300"
+                    >
+                      {saved ? (
+                        <>
+                          <Play className="h-4 w-4" /> Reprendre la traversée
+                        </>
+                      ) : (
+                        <>
+                          <Flag className="h-4 w-4" /> Départ 10 nov. 2024
+                        </>
+                      )}
+                    </button>
+
+                    {saved &&
+                      (confirmStopKey === stopKey ? (
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmStopKey(null);
+                              onStopHistoricalRace(ed.slug);
+                            }}
+                            className="min-h-[38px] flex-1 rounded-lg bg-rose-500 text-xs font-bold text-white"
+                          >
+                            Confirmer l&apos;arrêt
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmStopKey(null)}
+                            className="min-h-[38px] rounded-lg border border-slate-700 px-3 text-xs text-slate-300"
+                          >
+                            Non
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmStopKey(stopKey)}
+                          className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+                        >
+                          <Square className="h-3.5 w-3.5" /> Arrêter cette course
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
 

@@ -19,6 +19,7 @@ interface NauticalMapProps {
   orders: ScheduledOrder[];
   rulerPoints?: GeoPoint[];
   routeWaypoints?: RouteWaypoint[];
+  historicalTracksGeoJson?: GeoJSON.FeatureCollection | null;
   showIceZone?: boolean;
   showIsobars?: boolean;
   weatherBounds?: { min_lat: number; max_lat: number; min_lon: number; max_lon: number };
@@ -215,6 +216,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
   orders,
   rulerPoints = [],
   routeWaypoints = [],
+  historicalTracksGeoJson = null,
   showIceZone = false,
   showIsobars = false,
   weatherBounds,
@@ -294,6 +296,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       map.addSource("ice-zone-line", { type: "geojson", data: EMPTY_FC });
       map.addSource("course-gates", { type: "geojson", data: EMPTY_FC });
       map.addSource("course-marks", { type: "geojson", data: EMPTY_FC });
+      map.addSource("historical-tracks", { type: "geojson", data: EMPTY_FC });
       map.addSource("my-track", { type: "geojson", data: EMPTY_FC });
       map.addSource("my-projection", { type: "geojson", data: EMPTY_FC });
       map.addSource("route-chain-line", { type: "geojson", data: EMPTY_FC });
@@ -402,7 +405,18 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
         },
       });
 
-      // 4. Track & 24h Projection
+      // 4. Historical Podium Tracks, My Track & 24h Projection
+      map.addLayer({
+        id: "historical-tracks-layer",
+        type: "line",
+        source: "historical-tracks",
+        paint: {
+          "line-color": ["coalesce", ["get", "color"], "#fbbf24"],
+          "line-width": 1.6,
+          "line-opacity": 0.52,
+        },
+      });
+
       map.addLayer({
         id: "my-track-layer",
         type: "line",
@@ -709,6 +723,11 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       wpSrc.setData({ type: "FeatureCollection", features: wpFeatures });
     }
 
+    const histSrc = map.getSource("historical-tracks") as GeoJSONSource | undefined;
+    if (histSrc) {
+      histSrc.setData(historicalTracksGeoJson ?? EMPTY_FC);
+    }
+
     const fleetSrc = map.getSource("fleet-boats") as GeoJSONSource | undefined;
     if (fleetSrc) {
       const boatFeatures: GeoJSON.Feature[] = fleet.map((b) => ({
@@ -723,7 +742,7 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       }));
       fleetSrc.setData({ type: "FeatureCollection", features: boatFeatures });
     }
-  }, [mapLoaded, checkpoints, nextCheckpointIdx, fleet, myBoatId, myTrack, projection, orders, rulerPoints, routeWaypoints]);
+  }, [mapLoaded, checkpoints, nextCheckpointIdx, fleet, myBoatId, myTrack, projection, orders, rulerPoints, routeWaypoints, historicalTracksGeoJson]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 };
