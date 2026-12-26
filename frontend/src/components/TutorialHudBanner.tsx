@@ -67,7 +67,10 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
   onRestart,
   onExit,
 }) => {
-  const [minimized, setMinimized] = useState(false);
+  // Start compact on mobile (< 768px) so the sea & boat stay 80% visible; expanded on desktop
+  const [minimized, setMinimized] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 768 : false
+  );
   const [showScores, setShowScores] = useState(false);
   const current = TUTORIAL_STEPS[Math.min(stepIndex, TUTORIAL_STEPS.length - 1)];
   const { clock, elapsed } = formatSimClock(simTimeMs, elapsedMinutes);
@@ -80,18 +83,22 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
         : "Bravo pour cette première traversée ! En montant bien chercher le Mistral à la Porte 4, on descend autour de 13h–15h.";
 
   return (
-    <div className="pointer-events-auto absolute right-2.5 top-[68px] z-30 w-[calc(100vw-20px)] max-w-md rounded-2xl border border-amber-400/45 bg-ocean-950/94 shadow-2xl backdrop-blur-md md:right-14 md:top-20">
+    <div className="pointer-events-auto absolute left-2.5 right-2.5 top-[60px] z-20 rounded-2xl border border-amber-400/45 bg-ocean-950/92 shadow-2xl backdrop-blur-md md:left-auto md:right-14 md:top-20 md:w-full md:max-w-md">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3.5 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 px-3 py-2">
+        <button
+          type="button"
+          onClick={() => setMinimized((m) => !m)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-400/20 text-amber-300">
             {completed ? <Flag className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
           </span>
           <div className="min-w-0">
             <div className="truncate text-xs font-bold text-amber-300">
               {completed
-                ? "Bravo ! Arrivée à Ajaccio !"
-                : `Étape ${stepIndex + 1}/${TUTORIAL_STEPS.length} • Porte ${stepIndex + 1}`}
+                ? `Arrivée Ajaccio (${elapsed}) !`
+                : `Étape ${stepIndex + 1}/${TUTORIAL_STEPS.length} • ${current.title.replace(/^\d+\.\s*/, "")}`}
             </div>
             <div className="flex items-center gap-2 truncate text-[10px] text-cyan-300">
               <span className="flex items-center gap-1 font-mono font-bold text-white">
@@ -100,12 +107,25 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
               <span className="text-slate-400">(+{elapsed})</span>
             </div>
           </div>
-        </div>
+        </button>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
+          {minimized && !completed && (
+            <button
+              type="button"
+              onClick={onFastForward30m}
+              className="flex h-8 items-center gap-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 font-mono text-[10px] font-bold text-amber-200"
+              title="Avancer de 30 minutes simulées"
+            >
+              <FastForward className="h-3 w-3" /> +30m
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setShowScores((s) => !s)}
+            onClick={() => {
+              setMinimized(false);
+              setShowScores((s) => !s);
+            }}
             title="Tableau des scores du tuto"
             className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
               showScores ? "bg-amber-400/25 text-amber-300" : "text-slate-400 hover:bg-ocean-800 hover:text-white"

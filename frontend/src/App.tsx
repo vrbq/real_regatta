@@ -3,8 +3,6 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import {
   Activity,
   BookOpen,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Compass,
   Crosshair,
@@ -14,6 +12,7 @@ import {
   Home,
   LogIn,
   LogOut,
+  MoreVertical,
   Pause,
   Play,
   Square,
@@ -23,6 +22,7 @@ import { CompassControl } from "./components/CompassControl";
 import { GlossaryModal } from "./components/GlossaryModal";
 import { HomeMenu } from "./components/HomeMenu";
 import { LeaderboardPanel } from "./components/LeaderboardPanel";
+import { MobileNavDock, type MobilePanel } from "./components/MobileNavDock";
 import { NauticalMap } from "./components/NauticalMap";
 import { OrdersPanel } from "./components/OrdersPanel";
 import { PolarChart } from "./components/PolarChart";
@@ -57,6 +57,8 @@ export const App: React.FC = () => {
   const [activeSoloSlug, setActiveSoloSlug] = useState<string | null>(null);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [confirmStopInGame, setConfirmStopInGame] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel>("none");
 
   const tutorial = useTutorialMission(viewMode === "tutorial");
   const solo = useSoloRaces(viewMode === "solo", activeSoloSlug);
@@ -64,7 +66,6 @@ export const App: React.FC = () => {
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   const [weatherOffsetHours, setWeatherOffsetHours] = useState(0);
   const [windVisible, setWindVisible] = useState(true);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<PanelTab>("helm");
   const [pickingWaypoint, setPickingWaypoint] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<{ lat: number; lon: number } | null>(null);
@@ -158,6 +159,8 @@ export const App: React.FC = () => {
     async (raceId: number, joinIfNeeded: boolean) => {
       online.selectRace(raceId);
       setConfirmStopInGame(false);
+      setMobileMenuOpen(false);
+      setMobilePanel("none");
       setActiveTab("helm");
       setViewMode("online");
       if (joinIfNeeded) {
@@ -172,6 +175,8 @@ export const App: React.FC = () => {
       solo.startOrResumeSolo(slug);
       setActiveSoloSlug(slug);
       setConfirmStopInGame(false);
+      setMobileMenuOpen(false);
+      setMobilePanel("none");
       setActiveTab("helm");
       setViewMode("solo");
     },
@@ -181,12 +186,16 @@ export const App: React.FC = () => {
   const handleStartTutorial = useCallback(() => {
     tutorial.resetMission();
     setConfirmStopInGame(false);
+    setMobileMenuOpen(false);
+    setMobilePanel("none");
     setActiveTab("helm");
     setViewMode("tutorial");
   }, [tutorial]);
 
   const handleStopCurrentRace = useCallback(async () => {
     setConfirmStopInGame(false);
+    setMobileMenuOpen(false);
+    setMobilePanel("none");
     if (viewMode === "tutorial") {
       setViewMode("menu");
       return;
@@ -206,8 +215,8 @@ export const App: React.FC = () => {
   const handleMapClick = useCallback((lat: number, lon: number) => {
     setPickedCoords({ lat, lon });
     setPickingWaypoint(false);
-    setDrawerOpen(true);
     setActiveTab("orders");
+    setMobilePanel("orders");
   }, []);
 
   if (loading) {
@@ -257,7 +266,7 @@ export const App: React.FC = () => {
         ? `Solo • ×${solo.activeState?.speedMultiplier ?? 60}`
         : `En ligne (Temps réel ×1)${online.myBoat?.rank ? ` • #${online.myBoat.rank}` : ""}`;
 
-  const renderPanelContent = () => {
+  const renderDesktopPanelContent = () => {
     if (activeTab === "fleet") {
       return (
         <LeaderboardPanel
@@ -362,10 +371,7 @@ export const App: React.FC = () => {
         orders={displayOrders}
         pickingWaypoint={pickingWaypoint}
         pickedCoords={pickedCoords}
-        onStartPickWaypoint={() => {
-          setPickingWaypoint(true);
-          setDrawerOpen(false);
-        }}
+        onStartPickWaypoint={() => setPickingWaypoint(true)}
         onCreateOrder={async (payload) => {
           await online.createOrder(payload);
           setPickingWaypoint(false);
@@ -400,7 +406,7 @@ export const App: React.FC = () => {
         />
       </div>
 
-      {/* Tutorial Guided HUD */}
+      {/* Tutorial Guided HUD (starts compact on mobile!) */}
       {viewMode === "tutorial" && (
         <TutorialHudBanner
           stepIndex={tutorial.stepIndex}
@@ -422,71 +428,184 @@ export const App: React.FC = () => {
 
       {/* Solo Mode Speed Control Bar */}
       {viewMode === "solo" && solo.activeState && (
-        <div className="pointer-events-auto absolute right-2.5 top-[68px] z-30 flex flex-wrap items-center gap-1.5 rounded-2xl border border-sky-400/40 bg-ocean-950/92 px-3 py-2 shadow-2xl backdrop-blur-md md:right-14 md:top-20">
-          <span className="mr-1 font-mono text-xs font-bold text-sky-300">
+        <div className="pointer-events-auto absolute left-2.5 right-2.5 top-[60px] z-20 flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border border-sky-400/40 bg-ocean-950/90 px-3 py-1.5 shadow-2xl backdrop-blur-md md:left-auto md:right-14 md:top-20 md:w-auto">
+          <span className="font-mono text-xs font-bold text-sky-300">
             {formatSoloClock(solo.activeState.simTimeMs, solo.activeState.simStartMs)}
           </span>
-          <button
-            type="button"
-            onClick={solo.togglePause}
-            className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-slate-700 bg-ocean-900 text-slate-200 hover:border-cyan-400"
-            title={solo.activeState.paused ? "Reprendre" : "Pause"}
-          >
-            {solo.activeState.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-          </button>
-          {[1, 10, 60, 180].map((mult) => (
+          <div className="flex items-center gap-1">
             <button
-              key={mult}
               type="button"
-              onClick={() => solo.setSpeedMultiplier(mult)}
-              className={`min-h-[36px] rounded-lg px-2 font-mono text-[11px] font-bold ${
-                !solo.activeState?.paused && solo.activeState?.speedMultiplier === mult
-                  ? "bg-sky-400 text-ocean-950"
-                  : "border border-slate-700 bg-ocean-900 text-slate-300"
-              }`}
+              onClick={solo.togglePause}
+              className="flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-slate-700 bg-ocean-900 text-slate-200"
+              title={solo.activeState.paused ? "Reprendre" : "Pause"}
             >
-              ×{mult}
+              {solo.activeState.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={solo.fastForward30m}
-            className="flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 font-mono text-[11px] font-bold text-amber-200 hover:bg-amber-500/25"
-          >
-            <FastForward className="h-3.5 w-3.5" /> +30m
-          </button>
+            {[1, 10, 60, 180].map((mult) => (
+              <button
+                key={mult}
+                type="button"
+                onClick={() => solo.setSpeedMultiplier(mult)}
+                className={`min-h-[34px] rounded-lg px-2 font-mono text-[11px] font-bold ${
+                  !solo.activeState?.paused && solo.activeState?.speedMultiplier === mult
+                    ? "bg-sky-400 text-ocean-950"
+                    : "border border-slate-700 bg-ocean-900 text-slate-300"
+                }`}
+              >
+                ×{mult}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={solo.fastForward30m}
+              className="flex min-h-[34px] items-center gap-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 font-mono text-[11px] font-bold text-amber-200"
+            >
+              <FastForward className="h-3 w-3" /> +30m
+            </button>
+          </div>
         </div>
       )}
 
       {/* Picking waypoint floating banner */}
       {pickingWaypoint && (
-        <div className="pointer-events-auto absolute left-1/2 top-20 z-40 -translate-x-1/2 rounded-full border border-amber-400 bg-ocean-950/95 px-4 py-2 text-xs font-bold text-amber-300 shadow-2xl">
+        <div className="pointer-events-auto absolute left-1/2 top-24 z-40 -translate-x-1/2 rounded-full border border-amber-400 bg-ocean-950/95 px-4 py-2 text-xs font-bold text-amber-300 shadow-2xl">
           Touchez un point sur la carte pour placer le Waypoint
         </div>
       )}
 
-      {/* Top Compact Instrument Bar */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 p-2.5 md:p-4">
+      {/* MOBILE TOP TELEMETRY BAR (< 768px) — Virtual Regatta clean single-strip HUD */}
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between gap-1.5 p-2 md:hidden">
+        <button
+          type="button"
+          onClick={() => setViewMode("menu")}
+          aria-label="Menu principal"
+          className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-500/35 bg-ocean-950/90 text-cyan-300 shadow-lg backdrop-blur-md"
+        >
+          <Home className="h-4 w-4" />
+        </button>
+
+        {/* Live VR Telemetry Pill */}
+        <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-around gap-1 rounded-xl border border-slate-800 bg-ocean-950/90 px-2 py-1.5 font-mono shadow-lg backdrop-blur-md">
+          <div className="text-center">
+            <div className="text-[9px] uppercase text-slate-400">Vit</div>
+            <div className="text-xs font-extrabold text-cyan-300">
+              {displayBoat ? `${displayBoat.speed.toFixed(1)}` : "--"}
+              <span className="text-[9px] font-normal">kt</span>
+            </div>
+          </div>
+          <div className="h-5 w-px bg-slate-800" />
+          <div className="text-center">
+            <div className="text-[9px] uppercase text-slate-400">Vent</div>
+            <div className="text-xs font-bold text-sky-300">
+              {displayBoat ? `${Math.round(displayBoat.tws)}kt/${Math.round(displayBoat.twd)}°` : "--"}
+            </div>
+          </div>
+          <div className="h-5 w-px bg-slate-800" />
+          <div className="text-center">
+            <div className="text-[9px] uppercase text-slate-400">DTF</div>
+            <div className="text-xs font-bold text-emerald-300">
+              {displayBoat ? `${Math.round(displayBoat.dtf_nm)}NM` : "--"}
+            </div>
+          </div>
+        </div>
+
+        {/* Clean overflow menu button (no more 6 crowded buttons!) */}
+        <div className="pointer-events-auto relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-label="Options de course"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-700/80 bg-ocean-950/90 text-slate-200 shadow-lg backdrop-blur-md"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
+
+          {mobileMenuOpen && (
+            <div className="absolute right-0 top-12 w-52 space-y-1 rounded-2xl border border-cyan-500/30 bg-ocean-950/98 p-2 shadow-2xl backdrop-blur-md">
+              <div className="border-b border-slate-800 px-2 py-1.5">
+                <div className="truncate text-xs font-bold text-white">{displayRace.name}</div>
+                <div className="truncate text-[10px] text-cyan-300">{modeSubtitle}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setGlossaryOpen(true);
+                }}
+                className="flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-slate-200 hover:bg-ocean-900"
+              >
+                <BookOpen className="h-4 w-4 text-cyan-400" /> Glossaire nautique
+              </button>
+              {displayBoat && (
+                <button
+                  type="button"
+                  onClick={() => void handleStopCurrentRace()}
+                  className="flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/15"
+                >
+                  <Square className="h-4 w-4" /> Arrêter cette course
+                </button>
+              )}
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    void logout();
+                  }}
+                  className="flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2.5 text-xs font-semibold text-slate-300 hover:bg-ocean-900"
+                >
+                  <LogOut className="h-4 w-4" /> Déconnexion
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    void signInWithGoogle();
+                  }}
+                  className="flex min-h-[42px] w-full items-center gap-2 rounded-xl bg-cyan-500/20 px-2.5 text-xs font-bold text-cyan-200"
+                >
+                  <LogIn className="h-4 w-4" /> Sign in with Google
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Mobile Floating Recenter Button on Right Edge (VR style) */}
+      {displayBoat && mobilePanel === "none" && (
+        <button
+          type="button"
+          onClick={() => focusCoords(displayBoat.lat, displayBoat.lon)}
+          aria-label="Centrer sur mon bateau"
+          className="pointer-events-auto fixed bottom-[82px] right-2.5 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-cyan-500/40 bg-ocean-950/90 text-cyan-300 shadow-xl backdrop-blur-md active:scale-95 md:hidden"
+        >
+          <Crosshair className="h-5 w-5" />
+        </button>
+      )}
+
+      {/* DESKTOP TOP HEADER (>= 768px) */}
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-20 hidden items-center justify-between gap-2 p-4 md:flex">
         <div className="pointer-events-auto flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setViewMode("menu")}
             title="Retour au menu principal"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-2xl border border-cyan-500/35 bg-ocean-950/90 px-3 text-xs font-bold text-cyan-300 shadow-xl backdrop-blur-md transition hover:border-cyan-400 hover:bg-cyan-500/15"
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-cyan-500/35 bg-ocean-950/90 px-3 text-xs font-bold text-cyan-300 shadow-xl backdrop-blur-md transition hover:border-cyan-400 hover:bg-cyan-500/15"
           >
             <Home className="h-4 w-4" />
-            <span className="hidden sm:inline">Menu</span>
+            <span>Menu</span>
           </button>
 
           <div className="min-w-0 rounded-2xl border border-slate-800 bg-ocean-950/88 px-3 py-1.5 shadow-xl backdrop-blur-md">
-            <div className="truncate text-xs font-bold leading-tight text-white md:text-sm">
+            <div className="truncate text-sm font-bold leading-tight text-white">
               {displayRace.name}
             </div>
             <div className="truncate text-[10px] text-cyan-300">{modeSubtitle}</div>
           </div>
         </div>
 
-        {/* Compact Live Telemetry Strip on Desktop */}
         {displayBoat && (
           <div className="pointer-events-auto hidden items-center gap-4 rounded-2xl border border-slate-800 bg-ocean-950/88 px-4 py-2 font-mono text-xs shadow-xl backdrop-blur-md xl:flex">
             <span>
@@ -516,11 +635,10 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => setGlossaryOpen(true)}
-            title="Glossaire nautique"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-cyan-300 shadow-lg backdrop-blur-md hover:border-cyan-400"
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-cyan-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-cyan-300 shadow-lg backdrop-blur-md hover:border-cyan-400"
           >
             <BookOpen className="h-4 w-4" />
-            <span className="hidden sm:inline">Glossaire</span>
+            <span>Glossaire</span>
           </button>
 
           {displayBoat && (
@@ -534,7 +652,6 @@ export const App: React.FC = () => {
             </button>
           )}
 
-          {/* Stop / Abandon current race button */}
           {displayBoat &&
             (confirmStopInGame ? (
               <div className="flex items-center gap-1 rounded-xl border border-rose-500/60 bg-ocean-950/95 p-1 shadow-xl">
@@ -557,11 +674,10 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setConfirmStopInGame(true)}
-                title="Arrêter / abandonner cette course"
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-rose-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-rose-300 shadow-lg backdrop-blur-md hover:bg-rose-500/20"
+                className="flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-rose-500/40 bg-ocean-950/88 px-2.5 text-xs font-semibold text-rose-300 shadow-lg backdrop-blur-md hover:bg-rose-500/20"
               >
                 <Square className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">Arrêter</span>
+                <span>Arrêter</span>
               </button>
             ))}
 
@@ -581,7 +697,7 @@ export const App: React.FC = () => {
               className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-cyan-500 px-3 text-xs font-bold text-ocean-950 shadow-lg hover:bg-cyan-400"
             >
               <LogIn className="h-4 w-4" />
-              <span className="hidden sm:inline">Google</span>
+              <span>Google</span>
             </button>
           )}
         </div>
@@ -607,14 +723,14 @@ export const App: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3.5">{renderPanelContent()}</div>
+        <div className="flex-1 overflow-y-auto p-3.5">{renderDesktopPanelContent()}</div>
       </aside>
 
-      {/* Weather Timeline Bar (Online & Solo modes) */}
+      {/* Weather Timeline Bar (Online & Solo modes; hidden on mobile when a bottom panel is open) */}
       {viewMode !== "tutorial" && (
         <div
-          className={`pointer-events-none absolute left-2.5 right-2.5 z-20 transition-all md:bottom-4 md:left-[368px] md:right-4 md:max-w-md ${
-            drawerOpen ? "hidden md:block" : "bottom-[76px]"
+          className={`pointer-events-none absolute left-2.5 right-14 z-20 transition-all md:bottom-4 md:left-[368px] md:right-4 md:max-w-md ${
+            mobilePanel !== "none" ? "hidden md:block" : "bottom-[76px]"
           }`}
         >
           <WeatherTimeline
@@ -626,62 +742,32 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile Bottom Sheet (< 768px) */}
-      <section
-        className={`pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex flex-col rounded-t-3xl border-t border-cyan-500/25 bg-ocean-950/95 shadow-2xl backdrop-blur-md transition-all duration-200 md:hidden ${
-          drawerOpen ? "max-h-[72dvh]" : "max-h-[68px]"
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => setDrawerOpen((v) => !v)}
-          className="flex min-h-[58px] w-full shrink-0 items-center justify-between px-4 py-2"
-        >
-          <div className="flex items-center gap-3 font-mono text-xs">
-            <span className="font-bold text-white">
-              CAP {displayBoat ? `${Math.round(displayBoat.heading)}°` : "---"}
-            </span>
-            <span className="font-bold text-cyan-300">
-              {displayBoat ? `${displayBoat.speed.toFixed(1)} kt` : "-- kt"}
-            </span>
-            <span className="text-slate-400">
-              VENT {displayBoat ? `${displayBoat.tws.toFixed(0)}kt` : "--"}
-            </span>
-          </div>
-          <div className="flex items-center gap-1 text-xs font-semibold text-cyan-400">
-            {drawerOpen ? (
-              <>
-                Replier <ChevronDown className="h-4 w-4" />
-              </>
-            ) : (
-              <>
-                Piloter <ChevronUp className="h-4 w-4" />
-              </>
-            )}
-          </div>
-        </button>
-
-        {drawerOpen && (
-          <>
-            <div className="grid shrink-0 grid-cols-4 gap-1 border-y border-slate-800 px-2 py-1.5">
-              {tabs.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActiveTab(t.id)}
-                  className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold ${
-                    activeTab === t.id ? "bg-cyan-500/20 text-cyan-300" : "text-slate-400"
-                  }`}
-                >
-                  {t.icon}
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </div>
-            <div className="flex-1 overflow-y-auto px-4 pb-6 pt-3">{renderPanelContent()}</div>
-          </>
-        )}
-      </section>
+      {/* VR-Style Mobile Bottom Navigation Dock (< 768px) */}
+      <MobileNavDock
+        boat={displayBoat}
+        boatClass={displayRace.boat_class}
+        fleet={displayFleet}
+        totalCheckpoints={displayRace.checkpoints.length}
+        polar={displayPolar}
+        orders={displayOrders}
+        isOnlineMode={viewMode === "online"}
+        pickingWaypoint={pickingWaypoint}
+        pickedCoords={pickedCoords}
+        activePanel={mobilePanel}
+        onChangePanel={setMobilePanel}
+        onUpdateControl={activeUpdateControl}
+        onStartPickWaypoint={() => setPickingWaypoint(true)}
+        onCreateOrder={async (payload) => {
+          await online.createOrder(payload);
+          setPickingWaypoint(false);
+          setPickedCoords(null);
+        }}
+        onDeleteOrder={online.deleteOrder}
+        onFocusBoat={(b) => focusCoords(b.lat, b.lon)}
+        onJoinOnline={
+          viewMode === "online" ? () => void online.joinRace(online.activeRace.id) : undefined
+        }
+      />
 
       <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
     </div>

@@ -227,8 +227,10 @@ export const NauticalMap: React.FC<NauticalMapProps> = ({
       attributionControl: { compact: true },
     });
 
-    map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
-    map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
+    if (window.innerWidth >= 768) {
+      map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
+      map.addControl(new maplibregl.ScaleControl({ unit: "nautical" }), "bottom-left");
+    }
 
     map.on("load", () => {
       const meCanvas = createBoatArrowImage("#22d3ee", "#ffffff");
