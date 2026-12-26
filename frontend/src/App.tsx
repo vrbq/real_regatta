@@ -678,36 +678,36 @@ export const App: React.FC = () => {
         onToggleIceZone={() => setShowIceZone((v) => !v)}
         isIceZoneRelevant={displayRace.slug === "tour-du-monde"}
         portraitTopClass={
-          viewMode === "solo"
-            ? "top-[146px]"
-            : viewMode === "online"
-              ? "top-[104px]"
-              : "top-[106px]"
+          viewMode === "tutorial"
+            ? "top-[160px]"
+            : viewMode === "solo"
+              ? "top-[146px]"
+              : "top-[104px]"
         }
       />
 
-      {/* Interactive +Xh Wind Forecast Time Slider Bar (Desktop, Mobile Portrait & Mobile Landscape) */}
-      {viewMode !== "tutorial" && (
-        <div
-          className={`pointer-events-none fixed z-20 ${
-            isDesktop
-              ? "bottom-4 left-[368px] w-[420px] max-w-[calc(100vw-460px)]"
-              : isLandscapeMobile
-                ? "bottom-2 left-[500px] right-[58px]"
+      {/* Interactive +Xh Wind Forecast Time Slider Bar (Desktop, Mobile Portrait & Mobile Landscape — ALL MODES!) */}
+      <div
+        className={`pointer-events-none fixed z-20 ${
+          isDesktop
+            ? "bottom-4 left-[368px] w-[420px] max-w-[calc(100vw-460px)]"
+            : isLandscapeMobile
+              ? "bottom-2 left-[500px] right-[58px]"
+              : viewMode === "tutorial"
+                ? "left-2 right-2 top-[112px]"
                 : viewMode === "solo"
                   ? "left-2 right-2 top-[98px]"
                   : "left-2 right-2 top-[56px]"
-          }`}
-        >
-          <WeatherTimeline
-            offsetHours={weatherOffsetHours}
-            onChange={setWeatherOffsetHours}
-            windVisible={windVisible}
-            onToggleWind={() => setWindVisible((v) => !v)}
-            compact={!isDesktop}
-          />
-        </div>
-      )}
+        }`}
+      >
+        <WeatherTimeline
+          offsetHours={weatherOffsetHours}
+          onChange={setWeatherOffsetHours}
+          windVisible={windVisible}
+          onToggleWind={() => setWindVisible((v) => !v)}
+          compact={!isDesktop}
+        />
+      </div>
 
       {/* Tutorial Guided HUD */}
       {viewMode === "tutorial" && (
@@ -785,26 +785,26 @@ export const App: React.FC = () => {
       )}
 
       {/* RIGHT-SIDE VERTICAL WIND FORECAST STRIP (Virtual Regatta style — Portrait, Landscape & Desktop!) */}
-      {viewMode !== "tutorial" && (
-        <div
-          className={`pointer-events-none fixed right-2 z-20 ${
-            isLandscapeMobile
-              ? "top-1/2 -translate-y-1/2"
-              : isPortraitMobile
-                ? viewMode === "solo"
+      <div
+        className={`pointer-events-none fixed right-2 z-20 ${
+          isLandscapeMobile
+            ? "top-1/2 -translate-y-1/2"
+            : isPortraitMobile
+              ? viewMode === "tutorial"
+                ? "top-[160px]"
+                : viewMode === "solo"
                   ? "top-[146px]"
                   : "top-[104px]"
-                : "right-3 top-1/2 -translate-y-1/2"
-          }`}
-        >
-          <VrWindForecastStrip
-            offsetHours={weatherOffsetHours}
-            windVisible={windVisible}
-            onChangeOffset={setWeatherOffsetHours}
-            onToggleWind={() => setWindVisible((v) => !v)}
-          />
-        </div>
-      )}
+              : "right-3 top-1/2 -translate-y-1/2"
+        }`}
+      >
+        <VrWindForecastStrip
+          offsetHours={weatherOffsetHours}
+          windVisible={windVisible}
+          onChangeOffset={setWeatherOffsetHours}
+          onToggleWind={() => setWindVisible((v) => !v)}
+        />
+      </div>
 
       {/* ===================================================================== */}
       {/* COMPACT MOBILE HUD (BOTH PORTRAIT & LANDSCAPE!)                       */}

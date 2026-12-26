@@ -416,8 +416,8 @@ export function useTutorialMission(active: boolean) {
   }, [playerScores]);
 
   const gridProvider = useCallback(
-    (minLat: number, maxLat: number, minLon: number, maxLon: number) =>
-      getTutorialWindGrid(minLat, maxLat, minLon, maxLon, 24, 18),
+    (minLat: number, maxLat: number, minLon: number, maxLon: number, offsetHours = 0) =>
+      getTutorialWindGrid(minLat, maxLat, minLon, maxLon, 24, 18, offsetHours),
     []
   );
 

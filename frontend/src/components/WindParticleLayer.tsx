@@ -12,7 +12,8 @@ interface WindParticleLayerProps {
     minLat: number,
     maxLat: number,
     minLon: number,
-    maxLon: number
+    maxLon: number,
+    offsetHours: number
   ) => WeatherGrid;
 }
 
@@ -120,7 +121,7 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
       const minLon = Math.max(-180, bounds.getWest() - padLon);
       const maxLon = Math.min(180, bounds.getEast() + padLon);
       if (providerRef.current) {
-        gridRef.current = providerRef.current(minLat, maxLat, minLon, maxLon);
+        gridRef.current = providerRef.current(minLat, maxLat, minLon, maxLon, offsetRef.current);
         return;
       }
       try {
@@ -259,7 +260,7 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
     const minLon = Math.max(-180, bounds.getWest() - 1);
     const maxLon = Math.min(180, bounds.getEast() + 1);
     if (customGridProvider) {
-      gridRef.current = customGridProvider(minLat, maxLat, minLon, maxLon);
+      gridRef.current = customGridProvider(minLat, maxLat, minLon, maxLon, offsetHours);
       return;
     }
     weatherApi
@@ -267,7 +268,41 @@ export const WindParticleLayer: React.FC<WindParticleLayerProps> = ({
       .then((g) => {
         if (!cancelled) gridRef.current = g;
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) {
+          const nx = 24;
+          const ny = 18;
+          const uRows: number[][] = [];
+          const vRows: number[][] = [];
+          for (let j = 0; j < ny; j++) {
+            const lat = minLat + ((maxLat - minLat) * j) / Math.max(1, ny - 1);
+            const uRow: number[] = [];
+            const vRow: number[] = [];
+            for (let i = 0; i < nx; i++) {
+              const lon = minLon + ((maxLon - minLon) * i) / Math.max(1, nx - 1);
+              const w = computeWindAt(lat, lon, offsetHours);
+              uRow.push(Number(w.u.toFixed(2)));
+              vRow.push(Number(w.v.toFixed(2)));
+            }
+            uRows.push(uRow);
+            vRows.push(vRow);
+          }
+          gridRef.current = {
+            source: "synoptic-local",
+            offset_hours: offsetHours,
+            max_offset_hours: 120,
+            timestamp: new Date(Date.now() + offsetHours * 3600_000).toISOString(),
+            min_lat: minLat,
+            max_lat: maxLat,
+            min_lon: minLon,
+            max_lon: maxLon,
+            nx,
+            ny,
+            u: uRows,
+            v: vRows,
+          };
+        }
+      });
     return () => {
       cancelled = true;
     };

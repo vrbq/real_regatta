@@ -151,25 +151,32 @@ function lerp(a: number, b: number, t: number): number {
  * Rotates clockwise (130° -> 215° -> 305° -> 292°) with guaranteed >= 5.5 kt minimum.
  * Strong Mistral (24 kt) sits clearly North around lat >= 42.75 (where Porte 4 is placed!).
  */
-export function computeTutorialWindAt(lat: number, lon: number): {
+export function computeTutorialWindAt(
+  lat: number,
+  lon: number,
+  offsetHours = 0
+): {
   tws: number;
   twd: number;
   u: number;
   v: number;
   zone: string;
 } {
-  const t1 = smoothstep(5.55, 6.35, lon);
-  const t2 = smoothstep(6.35, 7.15, lon);
-  const t3 = smoothstep(7.80, 8.40, lon);
+  const h = Math.max(0, Math.min(120, offsetHours));
+  const effLon = lon - h * 0.035;
+  const t1 = smoothstep(5.55, 6.35, effLon);
+  const t2 = smoothstep(6.35, 7.15, effLon);
+  const t3 = smoothstep(7.80, 8.40, effLon);
   const wNorth = smoothstep(42.35, 42.90, lat);
 
+  const diurnalShift = 10 * Math.sin((h / 24) * Math.PI * 2);
   let twd = lerp(130, 215, t1);
   twd = lerp(twd, 305, t2);
   twd = lerp(twd, 292, t3);
-  twd = normalizeAngle(twd);
+  twd = normalizeAngle(twd + diurnalShift);
 
   const speedDep = 12.0;
-  const speedMid = lerp(5.8, 24.0, wNorth);
+  const speedMid = lerp(5.8, 24.0 + Math.min(4, h * 0.12), wNorth);
   const speedEnd = 16.5;
 
   let tws = lerp(speedDep, 11.0, t1);
@@ -202,7 +209,8 @@ export function getTutorialWindGrid(
   minLon: number,
   maxLon: number,
   nx = 24,
-  ny = 18
+  ny = 18,
+  offsetHours = 0
 ): WeatherGrid {
   const uRows: number[][] = [];
   const vRows: number[][] = [];
@@ -212,7 +220,7 @@ export function getTutorialWindGrid(
     const vRow: number[] = [];
     for (let j = 0; j < nx; j++) {
       const lon = minLon + ((maxLon - minLon) * j) / (nx - 1);
-      const w = computeTutorialWindAt(lat, lon);
+      const w = computeTutorialWindAt(lat, lon, offsetHours);
       uRow.push(w.u);
       vRow.push(w.v);
     }
@@ -221,9 +229,9 @@ export function getTutorialWindGrid(
   }
   return {
     source: "tutorial-mediterranean",
-    offset_hours: 0,
-    max_offset_hours: 24,
-    timestamp: new Date().toISOString(),
+    offset_hours: offsetHours,
+    max_offset_hours: 120,
+    timestamp: new Date(Date.now() + offsetHours * 3600_000).toISOString(),
     min_lat: minLat,
     max_lat: maxLat,
     min_lon: minLon,
