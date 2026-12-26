@@ -6,6 +6,7 @@ import type { Boat } from "../types";
 interface CompassControlProps {
   boat: Boat;
   boatClass?: string;
+  onPreviewHeading?: (hdg: number | null) => void;
   onUpdateControl: (payload: {
     mode?: "HDG" | "TWA";
     target_value?: number;
@@ -27,6 +28,7 @@ function clampTwa(v: number): number {
 export const CompassControl: React.FC<CompassControlProps> = ({
   boat,
   boatClass = "class40",
+  onPreviewHeading,
   onUpdateControl,
 }) => {
   const [localVal, setLocalVal] = useState<number>(boat.target_value);
@@ -47,6 +49,7 @@ export const CompassControl: React.FC<CompassControlProps> = ({
   const commitValue = async (mode: "HDG" | "TWA", val: number) => {
     const clean = mode === "HDG" ? Math.round(wrap360(val)) : Math.round(clampTwa(val));
     setLocalVal(clean);
+    onPreviewHeading?.(null);
     setBusy(true);
     try {
       await onUpdateControl({ mode, target_value: clean });
@@ -93,13 +96,19 @@ export const CompassControl: React.FC<CompassControlProps> = ({
     draggingRef.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     const ang = computeAngleFromPointer(e.clientX, e.clientY);
-    if (ang !== null) setLocalVal(ang);
+    if (ang !== null) {
+      setLocalVal(ang);
+      onPreviewHeading?.(ang);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!draggingRef.current || boat.mode !== "HDG") return;
     const ang = computeAngleFromPointer(e.clientX, e.clientY);
-    if (ang !== null) setLocalVal(ang);
+    if (ang !== null) {
+      setLocalVal(ang);
+      onPreviewHeading?.(ang);
+    }
   };
 
   const handlePointerUp = () => {
@@ -352,22 +361,24 @@ export const CompassControl: React.FC<CompassControlProps> = ({
           </button>
         </div>
 
-        {/* Active sail situation explanation + toggle all sails guide */}
-        <div className="rounded-lg bg-ocean-950/75 px-2.5 py-1.5 text-[11px] text-slate-300">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-cyan-300">
-              {activeSailInfo.idealAngle} • {activeSailInfo.idealWind}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowSailGuide((v) => !v)}
-              className="shrink-0 text-[10px] font-semibold text-amber-300 hover:underline"
-            >
-              {showSailGuide ? "Masquer le guide" : "Voir toutes les voiles"}
-            </button>
+        {/* Active sail situation explanation + toggle all sails guide (hidden during preview to avoid scroll) */}
+        {!pendingSail && (
+          <div className="rounded-lg bg-ocean-950/75 px-2.5 py-1.5 text-[11px] text-slate-300">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-cyan-300">
+                {activeSailInfo.idealAngle} • {activeSailInfo.idealWind}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowSailGuide((v) => !v)}
+                className="shrink-0 text-[10px] font-semibold text-amber-300 hover:underline"
+              >
+                {showSailGuide ? "Masquer le guide" : "Voir toutes les voiles"}
+              </button>
+            </div>
+            <div className="text-[10px] text-slate-400">{activeSailInfo.situation}</div>
           </div>
-          <div className="text-[10px] text-slate-400">{activeSailInfo.situation}</div>
-        </div>
+        )}
 
         {showSailGuide && (
           <div className="space-y-1.5 rounded-xl border border-slate-700/80 bg-ocean-950/95 p-2.5 text-[10px]">

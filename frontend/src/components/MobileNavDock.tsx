@@ -126,11 +126,11 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
           : "inset-x-0 bottom-0"
       }`}
     >
-      {/* Compact Floating Navigation Panels (Map stays visible above!) */}
+      {/* Compact Floating Navigation Panels (zero-scroll layout) */}
       {activePanel !== "none" && (
         <div
-          className={`pointer-events-auto mx-2 mb-2 overflow-y-auto rounded-2xl border border-cyan-500/35 bg-ocean-950/94 p-3 shadow-2xl backdrop-blur-md ${
-            hideBottomBar ? "max-h-[78dvh]" : "max-h-[44dvh]"
+          className={`pointer-events-auto mx-2 mb-2 overflow-y-auto rounded-2xl border border-cyan-500/35 bg-ocean-950/94 p-2.5 shadow-2xl backdrop-blur-md ${
+            hideBottomBar ? "max-h-[82dvh]" : "max-h-[62dvh]"
           }`}
         >
           {!boat && activePanel !== "fleet" ? (
@@ -294,12 +294,14 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-lg bg-ocean-900/80 px-2.5 py-1.5 text-[11px] text-slate-300">
-                <span className="font-semibold text-cyan-300">
-                  {SAIL_INFO[boat.current_sail].idealAngle} • {SAIL_INFO[boat.current_sail].idealWind}
-                </span>
-                <div className="text-[10px] text-slate-400">{SAIL_INFO[boat.current_sail].situation}</div>
-              </div>
+              {!pendingSail && (
+                <div className="rounded-lg bg-ocean-900/80 px-2.5 py-1.5 text-[11px] text-slate-300">
+                  <span className="font-semibold text-cyan-300">
+                    {SAIL_INFO[boat.current_sail].idealAngle} • {SAIL_INFO[boat.current_sail].idealWind}
+                  </span>
+                  <div className="text-[10px] text-slate-400">{SAIL_INFO[boat.current_sail].situation}</div>
+                </div>
+              )}
 
               <div className="grid grid-cols-5 gap-1">
                 {SAIL_ORDER.map((id) => {
@@ -311,7 +313,7 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
                       key={id}
                       type="button"
                       onClick={() => setPendingSail(isCur || isPrev ? null : id)}
-                      className={`relative min-h-[44px] rounded-xl text-[10px] font-bold ${
+                      className={`relative min-h-[42px] rounded-xl text-[10px] font-bold ${
                         isPrev
                           ? "bg-amber-400 text-ocean-950 ring-2 ring-amber-200"
                           : isCur
@@ -329,17 +331,18 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
               </div>
 
               {sailPreview && pendingSail && (
-                <div className="space-y-2 rounded-xl border border-amber-400/45 bg-ocean-900/95 p-2.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-amber-300">{sailPreview.info.name}</span>
+                <div className="space-y-1.5 rounded-xl border border-amber-400/45 bg-ocean-900/95 p-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-bold text-amber-300">
+                      {sailPreview.info.name} • {sailPreview.info.idealAngle}
+                    </span>
                     {sailPreview.isOptimal && (
-                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
                         OPTIMALE
                       </span>
                     )}
                   </div>
-                  <p className="text-[10px] text-slate-300">{sailPreview.info.situation}</p>
-                  <div className="flex items-center justify-between rounded-lg bg-ocean-950 px-2.5 py-1.5 font-mono text-[11px]">
+                  <div className="flex items-center justify-between rounded-lg bg-ocean-950 px-2 py-1 font-mono text-[11px]">
                     <span>
                       {sailPreview.curSpeed} →{" "}
                       <strong className={sailPreview.delta >= 0 ? "text-emerald-300" : "text-rose-300"}>
@@ -347,7 +350,7 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
                         {sailPreview.delta})
                       </strong>
                     </span>
-                    <span className="text-amber-300">-30%: {sailPreview.penaltySpeed}kt</span>
+                    <span className="text-[10px] text-amber-300">5m (-30%): {sailPreview.penaltySpeed}kt</span>
                   </div>
                   <div className="flex gap-1.5">
                     <button
@@ -357,14 +360,14 @@ export const MobileNavDock: React.FC<MobileNavDockProps> = ({
                         setPendingSail(null);
                         await onUpdateControl({ sail_mode: "MANUAL", current_sail: chosen });
                       }}
-                      className="flex min-h-[40px] flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500 text-xs font-bold text-ocean-950"
+                      className="flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-500 text-xs font-bold text-ocean-950"
                     >
                       <Check className="h-4 w-4" /> Confirmer
                     </button>
                     <button
                       type="button"
                       onClick={() => setPendingSail(null)}
-                      className="min-h-[40px] rounded-lg border border-slate-700 px-3 text-xs text-slate-300"
+                      className="min-h-[38px] rounded-lg border border-slate-700 px-3 text-xs text-slate-300"
                     >
                       Annuler
                     </button>

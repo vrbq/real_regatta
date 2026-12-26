@@ -30,6 +30,7 @@ import { TutorialHudBanner } from "./components/TutorialHudBanner";
 import { VrSteeringWheel } from "./components/VrSteeringWheel";
 import { VrWindForecastStrip } from "./components/VrWindForecastStrip";
 import { WindParticleLayer } from "./components/WindParticleLayer";
+import { moveGeodesic } from "./engine/sailing";
 import { loadTutorialPlayerScores, TUTORIAL_RACE } from "./engine/tutorialMission";
 import { useFirebaseAuth } from "./hooks/useFirebaseAuth";
 import { useFirestoreRace } from "./hooks/useFirestoreRace";
@@ -66,6 +67,7 @@ export const App: React.FC = () => {
   const [confirmStopInGame, setConfirmStopInGame] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("none");
+  const [previewHeading, setPreviewHeading] = useState<number | null>(null);
 
   const tutorial = useTutorialMission(viewMode === "tutorial");
   const solo = useSoloRaces(viewMode === "solo", activeSoloSlug);
@@ -90,19 +92,32 @@ export const App: React.FC = () => {
         ? solo.activeRace
         : online.activeRace;
 
-  const displayBoat =
+  const rawDisplayBoat =
     viewMode === "tutorial"
       ? tutorial.boat
       : viewMode === "solo"
         ? solo.activeState?.boat ?? null
         : online.myBoat;
 
-  const displayFleet =
+  // Apply live previewHeading immediately while dragging the wheel
+  const displayBoat = useMemo(() => {
+    if (!rawDisplayBoat || previewHeading === null) return rawDisplayBoat;
+    return { ...rawDisplayBoat, heading: previewHeading };
+  }, [rawDisplayBoat, previewHeading]);
+
+  const rawDisplayFleet =
     viewMode === "tutorial"
       ? [tutorial.boat]
       : viewMode === "solo"
         ? solo.fleet
         : online.fleet;
+
+  const displayFleet = useMemo(() => {
+    if (!displayBoat || previewHeading === null) return rawDisplayFleet;
+    return rawDisplayFleet.map((b) =>
+      b.id === displayBoat.id ? { ...b, heading: previewHeading } : b
+    );
+  }, [rawDisplayFleet, displayBoat, previewHeading]);
 
   const displayTrack =
     viewMode === "tutorial"
@@ -111,12 +126,45 @@ export const App: React.FC = () => {
         ? solo.activeState?.track ?? []
         : online.myTrack;
 
-  const displayProjection =
+  const rawDisplayProjection =
     viewMode === "tutorial"
       ? tutorial.projection
       : viewMode === "solo"
         ? solo.projection
         : online.projection;
+
+  const displayProjection = useMemo(() => {
+    if (!displayBoat || previewHeading === null) return rawDisplayProjection;
+    // Instant lightweight 12h preview ray in previewHeading direction for smooth 60FPS feedback
+    const pts = [];
+    const estSpeed = Math.max(5, displayBoat.speed || 10);
+    let cLat = displayBoat.lat;
+    let cLon = displayBoat.lon;
+    pts.push({
+      timestamp: new Date().toISOString(),
+      offset_hours: 0,
+      lat: cLat,
+      lon: cLon,
+      speed: estSpeed,
+      heading: previewHeading,
+      grounded: false,
+    });
+    for (let s = 1; s <= 12; s++) {
+      const [nLat, nLon] = moveGeodesic(cLat, cLon, previewHeading, estSpeed);
+      cLat = nLat;
+      cLon = nLon;
+      pts.push({
+        timestamp: new Date(Date.now() + s * 3600_000).toISOString(),
+        offset_hours: s,
+        lat: Number(cLat.toFixed(5)),
+        lon: Number(cLon.toFixed(5)),
+        speed: estSpeed,
+        heading: previewHeading,
+        grounded: false,
+      });
+    }
+    return pts;
+  }, [displayBoat, previewHeading, rawDisplayProjection]);
 
   const displayPolar =
     viewMode === "tutorial"
@@ -346,6 +394,7 @@ export const App: React.FC = () => {
           <CompassControl
             boat={displayBoat}
             boatClass={displayRace.boat_class}
+            onPreviewHeading={setPreviewHeading}
             onUpdateControl={activeUpdateControl}
           />
         </div>
@@ -692,6 +741,7 @@ export const App: React.FC = () => {
               <VrSteeringWheel
                 boat={displayBoat}
                 compact={isLandscapeMobile}
+                onPreviewHeading={setPreviewHeading}
                 onUpdateControl={activeUpdateControl}
                 onOpenSails={() => setMobilePanel("sails")}
                 onOpenTwaSheet={() => setMobilePanel("steer")}

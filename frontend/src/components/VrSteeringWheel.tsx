@@ -12,6 +12,7 @@ interface VrSteeringWheelProps {
     sail_mode?: "AUTO" | "MANUAL";
     current_sail?: Boat["current_sail"];
   }) => Promise<void>;
+  onPreviewHeading?: (hdg: number | null) => void;
   onOpenSails: () => void;
   onOpenTwaSheet?: () => void;
 }
@@ -28,6 +29,7 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
   boat,
   compact = false,
   onUpdateControl,
+  onPreviewHeading,
   onOpenSails,
   onOpenTwaSheet,
 }) => {
@@ -71,17 +73,19 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!draggingRef.current) return;
     const cur = pointerAngle(e.clientX, e.clientY);
-    // Turning the compass wheel clockwise rotates heading smoothly
+    // Turning the compass wheel rotates heading live
     let delta = cur - startAngleRef.current;
     if (delta > 180) delta -= 360;
     if (delta < -180) delta += 360;
     const nextHdg = wrap360(Math.round(startHeadingRef.current - delta));
     setLiveHeading(nextHdg);
+    onPreviewHeading?.(nextHdg);
   };
 
   const commitHeading = (hdg: number) => {
     const cleanHdg = wrap360(Math.round(hdg));
     setLiveHeading(cleanHdg);
+    onPreviewHeading?.(null);
     if (boat.mode === "TWA") {
       const signedTwa = clampTwa(Math.round(((boat.twd - cleanHdg + 540) % 360) - 180));
       void onUpdateControl({ mode: "TWA", target_value: signedTwa });

@@ -49,8 +49,8 @@ export const PolarChart: React.FC<PolarChartProps> = ({ polar, onSelectVmgTwa })
         <span className="font-mono text-cyan-300">TWS {polar.tws.toFixed(1)} kt</span>
       </div>
 
-      <div className="flex items-center justify-center rounded-xl border border-slate-800 bg-ocean-900/70 p-2">
-        <svg viewBox="0 0 160 220" className="h-52 w-full max-w-[220px]">
+      <div className="flex items-center justify-center rounded-xl border border-slate-800 bg-ocean-900/70 p-1.5">
+        <svg viewBox="0 0 160 220" className="h-36 w-full max-w-[190px] md:h-48">
           {/* Concentric speed rings */}
           {[0.25, 0.5, 0.75, 1].map((frac) => (
             <g key={frac}>
