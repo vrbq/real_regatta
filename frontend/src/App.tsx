@@ -16,7 +16,11 @@ import {
   Pause,
   Play,
   Square,
+  Target,
   Trophy,
+  Unlock,
+  Wind,
+  X,
 } from "lucide-react";
 import { CompassControl } from "./components/CompassControl";
 import { GlossaryModal } from "./components/GlossaryModal";
@@ -29,7 +33,6 @@ import { OrdersPanel } from "./components/OrdersPanel";
 import { PolarChart } from "./components/PolarChart";
 import { TutorialHudBanner } from "./components/TutorialHudBanner";
 import { VrSteeringWheel } from "./components/VrSteeringWheel";
-import { VrWindForecastStrip } from "./components/VrWindForecastStrip";
 import { WeatherTimeline } from "./components/WeatherTimeline";
 import { WindParticleLayer } from "./components/WindParticleLayer";
 import { formatHistoricalDate } from "./engine/historicalRaces";
@@ -41,10 +44,12 @@ import {
   computeSignedTwa,
   computeWindAt,
   moveGeodesic,
+  normalizeAngle,
   polarSpeed,
   sailEfficiency,
 } from "./engine/sailing";
 import { computeTutorialWindAt, loadTutorialPlayerScores, TUTORIAL_RACE } from "./engine/tutorialMission";
+import { useAdminCheat } from "./hooks/useAdminCheat";
 import { useFirebaseAuth } from "./hooks/useFirebaseAuth";
 import { useFirestoreRace } from "./hooks/useFirestoreRace";
 import { useHistoricalRace } from "./hooks/useHistoricalRace";
@@ -54,6 +59,8 @@ import { useViewportLayout } from "./hooks/useViewportLayout";
 
 type ViewMode = "menu" | "online" | "solo" | "historical" | "tutorial";
 type PanelTab = "helm" | "polar" | "orders" | "fleet";
+
+const NOVICE_TIP_KEY = "offshore2d_novice_tip_dismissed_v1";
 
 function formatSoloClock(simTimeMs: number, simStartMs: number): string {
   const elapsedMin = Math.max(0, Math.floor((simTimeMs - simStartMs) / 60_000));
@@ -67,6 +74,7 @@ function formatSoloClock(simTimeMs: number, simStartMs: number): string {
 export const App: React.FC = () => {
   const { user, loading, authError, needsBrowserFallback, signInWithGoogle, logout } =
     useFirebaseAuth();
+  const admin = useAdminCheat();
 
   const layout = useViewportLayout();
   const isDesktop = layout === "desktop";
@@ -82,7 +90,15 @@ export const App: React.FC = () => {
   const [confirmStopInGame, setConfirmStopInGame] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("none");
+  const [mobileWeatherOpen, setMobileWeatherOpen] = useState(false);
   const [previewHeading, setPreviewHeading] = useState<number | null>(null);
+  const [noviceTipDismissed, setNoviceTipDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(NOVICE_TIP_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
 
   const tutorial = useTutorialMission(viewMode === "tutorial");
   const solo = useSoloRaces(viewMode === "solo", activeSoloSlug);
@@ -91,7 +107,7 @@ export const App: React.FC = () => {
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
   const [weatherOffsetHours, setWeatherOffsetHours] = useState(0);
   const [windVisible, setWindVisible] = useState(true);
-  const [showIsobars, setShowIsobars] = useState(true);
+  const [showIsobars, setShowIsobars] = useState(false);
   const [showIceZone, setShowIceZone] = useState(false);
   const [mapToolMode, setMapToolMode] = useState<MapToolMode>("none");
   const [rulerPoints, setRulerPoints] = useState<GeoPoint[]>([]);
@@ -426,6 +442,34 @@ export const App: React.FC = () => {
     [pickingWaypoint, mapToolMode, viewMode, tutorial, historical, solo, online]
   );
 
+  const nextCheckpoint = useMemo(() => {
+    if (!displayBoat) return null;
+    const idx = Math.min(displayBoat.next_checkpoint_idx, displayRace.checkpoints.length - 1);
+    return displayRace.checkpoints[idx] ?? null;
+  }, [displayBoat, displayRace.checkpoints]);
+
+  const handleAimNextCheckpoint = useCallback(() => {
+    if (!displayBoat || !nextCheckpoint) return;
+    const directBrg = bearingDeg(displayBoat.lat, displayBoat.lon, nextCheckpoint.lat, nextCheckpoint.lon);
+    const signedTwa = computeSignedTwa(directBrg, displayBoat.twd);
+    let targetHdg = directBrg;
+    // If direct bearing is inside the headwind No-Go Zone (< 36°), steer to the closest optimal upwind tack (42°)
+    if (Math.abs(signedTwa) < 36) {
+      const tackSign = signedTwa >= 0 ? 1 : -1;
+      targetHdg = normalizeAngle(displayBoat.twd - tackSign * 42);
+    }
+    void activeUpdateControl({ mode: "HDG", target_value: Math.round(targetHdg) });
+  }, [displayBoat, nextCheckpoint, activeUpdateControl]);
+
+  const dismissNoviceTip = useCallback(() => {
+    setNoviceTipDismissed(true);
+    try {
+      localStorage.setItem(NOVICE_TIP_KEY, "1");
+    } catch {
+      // ignore
+    }
+  }, []);
+
   if (loading) {
     return (
       <div className="flex h-dvh w-full items-center justify-center bg-ocean-950 text-cyan-400">
@@ -440,6 +484,11 @@ export const App: React.FC = () => {
   if (viewMode === "menu") {
     return (
       <>
+        {admin.adminToast && (
+          <div className="pointer-events-none fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full border border-amber-400/70 bg-ocean-950/95 px-4 py-1.5 text-xs font-bold text-amber-200 shadow-2xl backdrop-blur-md">
+            {admin.adminToast}
+          </div>
+        )}
         <HomeMenu
           user={user}
           onlineRaces={online.races}
@@ -456,6 +505,7 @@ export const App: React.FC = () => {
           onStopHistoricalRace={historical.stopHistoricalRace}
           onStartTutorial={handleStartTutorial}
           onOpenGlossary={() => setGlossaryOpen(true)}
+          onSecretTap={admin.registerSecretTap}
         />
         <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
       </>
@@ -471,12 +521,12 @@ export const App: React.FC = () => {
 
   const modeSubtitle =
     viewMode === "tutorial"
-      ? `Tuto • ×${tutorial.speedMultiplier}`
+      ? `Tutoriel guidé${admin.isAdminCheat ? ` • ×${tutorial.speedMultiplier}` : ""}`
       : viewMode === "historical"
-        ? `Historique 2024 • #${historical.myBoat?.rank ?? "-"}/${historical.fleet.length} • ×${historical.activeState?.speedMultiplier ?? 360}`
+        ? `Vendée Globe 2024 • #${historical.myBoat?.rank ?? "-"}/${historical.fleet.length}${admin.isAdminCheat ? ` • ×${historical.activeState?.speedMultiplier ?? 1}` : ""}`
         : viewMode === "solo"
-          ? `Solo • ×${solo.activeState?.speedMultiplier ?? 60}`
-          : `En ligne (Temps réel ×1)${online.myBoat?.rank ? ` • #${online.myBoat.rank}` : ""}`;
+          ? `Course solo${admin.isAdminCheat ? ` • ×${solo.activeState?.speedMultiplier ?? 1}` : ""}`
+          : `Course en ligne${online.myBoat?.rank ? ` • #${online.myBoat.rank}` : ""}`;
 
   const renderDesktopPanelContent = () => {
     if (activeTab === "fleet") {
@@ -494,8 +544,8 @@ export const App: React.FC = () => {
       return (
         <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-center">
           <p className="text-xs text-slate-200">
-            Prenez le départ de <strong>{online.activeRace.name}</strong> en temps réel (×1) avec
-            bots et multijoueur.
+            Prenez le départ de <strong>{online.activeRace.name}</strong> en temps réel avec bots et
+            multijoueur.
           </p>
           <button
             type="button"
@@ -517,7 +567,7 @@ export const App: React.FC = () => {
               rel="noopener noreferrer"
               className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-3 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25"
             >
-              <ExternalLink className="h-4 w-4" /> Open in Browser to Sign In
+              <ExternalLink className="h-4 w-4" /> Ouvrir dans le navigateur pour se connecter
             </a>
           )}
         </div>
@@ -541,7 +591,7 @@ export const App: React.FC = () => {
               </div>
             </div>
             <div className="rounded-xl bg-ocean-900/90 p-2">
-              <div className="text-[10px] text-slate-400">Restant</div>
+              <div className="text-[10px] text-slate-400">Arrivée</div>
               <div className="font-mono text-sm font-bold text-emerald-300">
                 {displayBoat.dtf_nm.toFixed(0)} MN
               </div>
@@ -553,6 +603,8 @@ export const App: React.FC = () => {
             boatClass={displayRace.boat_class}
             highlightTarget={viewMode === "tutorial" ? tutorial.highlightTarget : "none"}
             recommendedSail={viewMode === "tutorial" ? tutorial.recommendedSail : undefined}
+            nextCheckpointName={nextCheckpoint?.name}
+            onAimNextCheckpoint={nextCheckpoint ? handleAimNextCheckpoint : undefined}
             onPreviewHeading={setPreviewHeading}
             onUpdateControl={activeUpdateControl}
           />
@@ -738,35 +790,142 @@ export const App: React.FC = () => {
         isIceZoneRelevant={displayRace.slug === "tour-du-monde" || displayRace.slug === "vendee-globe-2024"}
         portraitTopClass={
           viewMode === "tutorial"
-            ? "top-[160px]"
+            ? "top-[116px]"
             : viewMode === "solo" || viewMode === "historical"
-              ? "top-[146px]"
-              : "top-[104px]"
+              ? "top-[98px]"
+              : "top-[58px]"
         }
       />
 
-      {/* Interactive +Xh Wind Forecast Time Slider Bar (Desktop, Mobile Portrait & Mobile Landscape — ALL MODES!) */}
-      <div
-        className={`pointer-events-none fixed z-20 ${
-          isDesktop
-            ? "bottom-4 left-[368px] w-[420px] max-w-[calc(100vw-460px)]"
-            : isLandscapeMobile
-              ? "bottom-2 left-[500px] right-[58px]"
-              : viewMode === "tutorial"
-                ? "left-2 right-2 top-[112px]"
-                : viewMode === "solo" || viewMode === "historical"
-                  ? "left-2 right-2 top-[98px]"
-                  : "left-2 right-2 top-[56px]"
-        }`}
-      >
-        <WeatherTimeline
-          offsetHours={weatherOffsetHours}
-          onChange={setWeatherOffsetHours}
-          windVisible={windVisible}
-          onToggleWind={() => setWindVisible((v) => !v)}
-          compact={!isDesktop}
-        />
-      </div>
+      {/* Admin mode feedback toast */}
+      {admin.adminToast && (
+        <div className="pointer-events-none fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full border border-amber-400/70 bg-ocean-950/95 px-4 py-1.5 text-xs font-bold text-amber-200 shadow-2xl backdrop-blur-md">
+          {admin.adminToast}
+        </div>
+      )}
+
+      {/* Single Weather Forecast Control (Desktop: bottom bar; Mobile: compact toggle pill so map stays open!) */}
+      {isDesktop ? (
+        <div className="pointer-events-none fixed bottom-4 left-[368px] z-20 w-[420px] max-w-[calc(100vw-460px)]">
+          <WeatherTimeline
+            offsetHours={weatherOffsetHours}
+            onChange={setWeatherOffsetHours}
+            windVisible={windVisible}
+            onToggleWind={() => setWindVisible((v) => !v)}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Compact mobile weather pill (top-right under header) */}
+          <button
+            type="button"
+            onClick={() => setMobileWeatherOpen((v) => !v)}
+            className={`pointer-events-auto fixed right-2 z-20 flex min-h-[38px] items-center gap-1.5 rounded-2xl border px-2.5 py-1.5 text-[11px] font-bold shadow-xl backdrop-blur-md transition active:scale-95 ${
+              isLandscapeMobile
+                ? "top-[54px]"
+                : viewMode === "tutorial"
+                  ? "top-[116px]"
+                  : viewMode === "solo" || viewMode === "historical"
+                    ? "top-[98px]"
+                    : "top-[58px]"
+            } ${
+              mobileWeatherOpen || weatherOffsetHours > 0
+                ? "border-cyan-400/70 bg-cyan-500/20 text-cyan-200"
+                : "border-slate-700/80 bg-ocean-950/88 text-slate-200"
+            }`}
+          >
+            <Wind className="h-3.5 w-3.5 text-cyan-300" />
+            <span>{weatherOffsetHours > 0 ? `Vent +${weatherOffsetHours}h` : "Météo"}</span>
+          </button>
+
+          {mobileWeatherOpen && (
+            <div
+              className={`pointer-events-none fixed z-30 ${
+                isLandscapeMobile
+                  ? "bottom-2 left-[310px] right-2"
+                  : viewMode === "tutorial"
+                    ? "left-2 right-2 top-[160px]"
+                    : viewMode === "solo" || viewMode === "historical"
+                      ? "left-2 right-2 top-[142px]"
+                      : "left-2 right-2 top-[102px]"
+              }`}
+            >
+              <WeatherTimeline
+                offsetHours={weatherOffsetHours}
+                onChange={setWeatherOffsetHours}
+                windVisible={windVisible}
+                onToggleWind={() => setWindVisible((v) => !v)}
+                compact
+              />
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Friendly Novice Headwind / Stall Helper (actionable 1-tap fix!) */}
+      {viewMode !== "tutorial" &&
+        displayBoat &&
+        !displayBoat.finish_time &&
+        displayBoat.speed < 2.0 &&
+        Math.abs(displayBoat.twa) < 35 &&
+        nextCheckpoint && (
+          <div
+            className={`pointer-events-auto fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-rose-400/60 bg-ocean-950/94 px-3 py-1.5 text-[11px] font-semibold text-rose-100 shadow-2xl backdrop-blur-md ${
+              isDesktop ? "top-20" : "bottom-[238px]"
+            }`}
+          >
+            <span>⚠️ Vent de face</span>
+            <button
+              type="button"
+              onClick={handleAimNextCheckpoint}
+              className="flex items-center gap-1 rounded-full bg-emerald-400 px-2.5 py-0.5 text-[10px] font-extrabold text-ocean-950 hover:bg-emerald-300"
+            >
+              <Target className="h-3 w-3" /> Reprendre le vent
+            </button>
+          </div>
+        )}
+
+      {/* One-time Novice Quick-Start Card (non-tutorial races, dismissed forever on click) */}
+      {viewMode !== "tutorial" && displayBoat && !noviceTipDismissed && (
+        <div
+          className={`pointer-events-auto fixed z-30 rounded-2xl border border-cyan-400/50 bg-ocean-950/95 p-3.5 text-xs text-slate-200 shadow-2xl backdrop-blur-md ${
+            isDesktop
+              ? "bottom-20 right-4 w-80"
+              : "left-3 right-3 top-[108px]"
+          }`}
+        >
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="font-bold text-cyan-300">🧭 Comment piloter en 3 gestes</span>
+            <button
+              type="button"
+              onClick={dismissNoviceTip}
+              aria-label="Fermer l'aide"
+              className="rounded-lg p-1 text-slate-400 hover:bg-ocean-800 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <ul className="space-y-1 text-[11px] text-slate-300">
+            <li>
+              1. <strong className="text-white">Tournez la barre</strong> (ou cliquez{" "}
+              <strong className="text-emerald-300">Viser la porte</strong>) pour diriger votre voilier.
+            </li>
+            <li>
+              2. Le <strong className="text-amber-300">trait orange</strong> montre où vous irez dans 12h.
+            </li>
+            <li>
+              3. Les voiles passent en <strong className="text-cyan-300">automatique</strong> : passez les portes numérotées !
+            </li>
+          </ul>
+          <button
+            type="button"
+            onClick={dismissNoviceTip}
+            className="mt-2.5 min-h-[34px] w-full rounded-xl bg-cyan-500 text-xs font-bold text-ocean-950 hover:bg-cyan-400"
+          >
+            C&apos;est compris !
+          </button>
+        </div>
+      )}
 
       {/* Tutorial Guided HUD */}
       {viewMode === "tutorial" && (
@@ -781,6 +940,7 @@ export const App: React.FC = () => {
           awaitingAction={tutorial.awaitingAction}
           resumeToast={tutorial.resumeToast}
           speedMultiplier={tutorial.speedMultiplier}
+          isAdminCheat={admin.isAdminCheat}
           onTogglePause={tutorial.togglePause}
           onConfirmResume={tutorial.confirmStepAndResume}
           onChangeSpeed={tutorial.setSpeedMultiplier}
@@ -791,26 +951,26 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Historical Mode (Vendée Globe 2024-2025) Date & Time-Scale Control Bar */}
+      {/* Historical Mode (Vendée Globe 2024-2025) Date Pill (+ hidden Admin speed/skip controls) */}
       {viewMode === "historical" && historical.activeState && (
         <div
-          className={`pointer-events-auto absolute z-20 flex flex-nowrap items-center justify-between gap-1 rounded-2xl border border-purple-400/50 bg-ocean-950/92 px-2 py-1 shadow-2xl backdrop-blur-md ${
+          className={`pointer-events-auto absolute z-20 flex flex-nowrap items-center justify-between gap-1.5 rounded-2xl border border-purple-400/50 bg-ocean-950/92 px-2.5 py-1 shadow-2xl backdrop-blur-md ${
             isDesktop
-              ? "right-16 top-20"
+              ? "right-4 top-20"
               : isLandscapeMobile
                 ? "left-1/2 top-2 -translate-x-1/2"
                 : "left-2 right-2 top-[56px]"
           }`}
         >
-          <span className="flex shrink-0 items-center gap-1 font-mono text-[10px] font-bold text-purple-200">
+          <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] font-bold text-purple-200">
             {formatHistoricalDate(historical.activeState.simTimeMs, historical.activeState.simStartMs)}
             {historical.myBoat?.rank ? ` • #${historical.myBoat.rank}/${historical.fleet.length}` : ""}
             {historical.windSource === "era5-real" && (
               <span
                 className="rounded bg-emerald-500/20 px-1 py-0.5 text-[8px] font-bold text-emerald-300"
-                title="Vents réels historiques ERA5 (Open-Meteo)"
+                title="Vents réels historiques de 2024"
               >
-                ERA5
+                Vents 2024
               </span>
             )}
           </span>
@@ -823,38 +983,50 @@ export const App: React.FC = () => {
             >
               {historical.activeState.paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
             </button>
-            {[1, 60, 360, 1440].map((mult) => (
-              <button
-                key={mult}
-                type="button"
-                onClick={() => historical.setSpeedMultiplier(mult)}
-                className={`h-7 rounded-lg px-1.5 font-mono text-[10px] font-bold ${
-                  !historical.activeState?.paused && historical.activeState?.speedMultiplier === mult
-                    ? "bg-purple-400 text-ocean-950"
-                    : "border border-slate-700 bg-ocean-900 text-slate-300"
-                }`}
-              >
-                ×{mult}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => historical.fastForwardHours(6)}
-              className="flex h-7 items-center gap-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-1.5 font-mono text-[10px] font-bold text-amber-200"
-              title="Avancer de 6 heures simulées"
-            >
-              <FastForward className="h-3 w-3" /> +6h
-            </button>
+            {admin.isAdminCheat && (
+              <>
+                {[1, 60, 360, 1440].map((mult) => (
+                  <button
+                    key={mult}
+                    type="button"
+                    onClick={() => historical.setSpeedMultiplier(mult)}
+                    className={`h-7 rounded-lg px-1.5 font-mono text-[10px] font-bold ${
+                      !historical.activeState?.paused && historical.activeState?.speedMultiplier === mult
+                        ? "bg-amber-400 text-ocean-950"
+                        : "border border-amber-500/40 bg-ocean-900 text-amber-200"
+                    }`}
+                  >
+                    ×{mult}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => historical.fastForwardHours(6)}
+                  className="flex h-7 items-center gap-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-1.5 font-mono text-[10px] font-bold text-amber-200"
+                  title="Admin : Avancer de 6 heures simulées"
+                >
+                  <FastForward className="h-3 w-3" /> +6h
+                </button>
+                <button
+                  type="button"
+                  onClick={admin.disableAdminCheat}
+                  title="Quitter le mode Admin"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/20 text-rose-300"
+                >
+                  <Unlock className="h-3 w-3" />
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {/* Solo Mode Speed Control Bar */}
+      {/* Solo Mode Clock Pill (+ hidden Admin speed/skip controls) */}
       {viewMode === "solo" && solo.activeState && (
         <div
-          className={`pointer-events-auto absolute z-20 flex flex-nowrap items-center justify-between gap-1 rounded-2xl border border-sky-400/40 bg-ocean-950/90 px-2 py-1 shadow-2xl backdrop-blur-md ${
+          className={`pointer-events-auto absolute z-20 flex flex-nowrap items-center justify-between gap-1.5 rounded-2xl border border-sky-400/40 bg-ocean-950/90 px-2.5 py-1 shadow-2xl backdrop-blur-md ${
             isDesktop
-              ? "right-16 top-20"
+              ? "right-4 top-20"
               : isLandscapeMobile
                 ? "left-1/2 top-2 -translate-x-1/2"
                 : "left-2 right-2 top-[56px]"
@@ -872,27 +1044,39 @@ export const App: React.FC = () => {
             >
               {solo.activeState.paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
             </button>
-            {[1, 10, 60, 180].map((mult) => (
-              <button
-                key={mult}
-                type="button"
-                onClick={() => solo.setSpeedMultiplier(mult)}
-                className={`h-7 rounded-lg px-1.5 font-mono text-[10px] font-bold ${
-                  !solo.activeState?.paused && solo.activeState?.speedMultiplier === mult
-                    ? "bg-sky-400 text-ocean-950"
-                    : "border border-slate-700 bg-ocean-900 text-slate-300"
-                }`}
-              >
-                ×{mult}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={solo.fastForward30m}
-              className="flex h-7 items-center gap-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-1.5 font-mono text-[10px] font-bold text-amber-200"
-            >
-              <FastForward className="h-3 w-3" /> +30m
-            </button>
+            {admin.isAdminCheat && (
+              <>
+                {[1, 10, 60, 180].map((mult) => (
+                  <button
+                    key={mult}
+                    type="button"
+                    onClick={() => solo.setSpeedMultiplier(mult)}
+                    className={`h-7 rounded-lg px-1.5 font-mono text-[10px] font-bold ${
+                      !solo.activeState?.paused && solo.activeState?.speedMultiplier === mult
+                        ? "bg-amber-400 text-ocean-950"
+                        : "border border-amber-500/40 bg-ocean-900 text-amber-200"
+                    }`}
+                  >
+                    ×{mult}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={solo.fastForward30m}
+                  className="flex h-7 items-center gap-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-1.5 font-mono text-[10px] font-bold text-amber-200"
+                >
+                  <FastForward className="h-3 w-3" /> +30m
+                </button>
+                <button
+                  type="button"
+                  onClick={admin.disableAdminCheat}
+                  title="Quitter le mode Admin"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/20 text-rose-300"
+                >
+                  <Unlock className="h-3 w-3" />
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -903,28 +1087,6 @@ export const App: React.FC = () => {
           Touchez un point sur la carte pour placer le point de passage
         </div>
       )}
-
-      {/* RIGHT-SIDE VERTICAL WIND FORECAST STRIP (Virtual Regatta style — Portrait, Landscape & Desktop!) */}
-      <div
-        className={`pointer-events-none fixed right-2 z-20 ${
-          isLandscapeMobile
-            ? "top-1/2 -translate-y-1/2"
-            : isPortraitMobile
-              ? viewMode === "tutorial"
-                ? "top-[160px]"
-                : viewMode === "solo" || viewMode === "historical"
-                  ? "top-[146px]"
-                  : "top-[104px]"
-              : "right-3 top-1/2 -translate-y-1/2"
-        }`}
-      >
-        <VrWindForecastStrip
-          offsetHours={weatherOffsetHours}
-          windVisible={windVisible}
-          onChangeOffset={setWeatherOffsetHours}
-          onToggleWind={() => setWindVisible((v) => !v)}
-        />
-      </div>
 
       {/* ===================================================================== */}
       {/* COMPACT MOBILE HUD (BOTH PORTRAIT & LANDSCAPE!)                       */}
@@ -944,12 +1106,15 @@ export const App: React.FC = () => {
               </button>
 
               {isLandscapeMobile && (
-                <div className="rounded-xl border border-slate-800 bg-ocean-950/88 px-2.5 py-1 shadow-lg backdrop-blur-md">
+                <div
+                  onClick={admin.registerSecretTap}
+                  className="cursor-pointer select-none rounded-xl border border-slate-800 bg-ocean-950/88 px-2.5 py-1 shadow-lg backdrop-blur-md"
+                >
                   <div className="max-w-[160px] truncate text-xs font-bold text-white">
                     {displayRace.name}
                   </div>
                   <div className="font-mono text-[10px] text-emerald-300">
-                    {displayBoat ? `DTF ${Math.round(displayBoat.dtf_nm)} NM` : modeSubtitle}
+                    {displayBoat ? `Arrivée ${Math.round(displayBoat.dtf_nm)} MN` : modeSubtitle}
                   </div>
                 </div>
               )}
@@ -957,9 +1122,12 @@ export const App: React.FC = () => {
 
             {/* Portrait Top Telemetry Strip */}
             {isPortraitMobile && (
-              <div className="pointer-events-auto flex min-w-0 flex-1 items-center justify-around gap-1 rounded-xl border border-slate-800 bg-ocean-950/90 px-2 py-1 font-mono shadow-lg backdrop-blur-md">
+              <div
+                onClick={admin.registerSecretTap}
+                className="pointer-events-auto flex min-w-0 flex-1 cursor-pointer select-none items-center justify-around gap-1 rounded-xl border border-slate-800 bg-ocean-950/90 px-2 py-1 font-mono shadow-lg backdrop-blur-md"
+              >
                 <div className="text-center">
-                  <div className="text-[9px] uppercase text-slate-400">Vit</div>
+                  <div className="text-[9px] uppercase text-slate-400">Vitesse</div>
                   <div className="text-xs font-extrabold text-cyan-300">
                     {displayBoat ? `${displayBoat.speed.toFixed(1)}` : "--"}
                     <span className="text-[9px] font-normal"> nd</span>
@@ -974,7 +1142,7 @@ export const App: React.FC = () => {
                 </div>
                 <div className="h-5 w-px bg-slate-800" />
                 <div className="text-center">
-                  <div className="text-[9px] uppercase text-slate-400">Rest.</div>
+                  <div className="text-[9px] uppercase text-slate-400">Arrivée</div>
                   <div className="text-xs font-bold text-emerald-300">
                     {displayBoat ? `${Math.round(displayBoat.dtf_nm)} MN` : "--"}
                   </div>
@@ -1092,7 +1260,7 @@ export const App: React.FC = () => {
                       }}
                       className="flex min-h-[42px] w-full items-center gap-2 rounded-xl bg-cyan-500/20 px-2.5 text-xs font-bold text-cyan-200"
                     >
-                      <LogIn className="h-4 w-4" /> Sign in with Google
+                      <LogIn className="h-4 w-4" /> Connexion Google
                     </button>
                   )}
                 </div>
@@ -1113,6 +1281,7 @@ export const App: React.FC = () => {
                 compact={isLandscapeMobile}
                 previewStats={preview12h?.stats ?? null}
                 highlightTarget={viewMode === "tutorial" ? tutorial.highlightTarget : "none"}
+                onAimNextCheckpoint={nextCheckpoint ? handleAimNextCheckpoint : undefined}
                 onPreviewHeading={setPreviewHeading}
                 onUpdateControl={activeUpdateControl}
                 onOpenSails={() => setMobilePanel("sails")}
@@ -1185,7 +1354,10 @@ export const App: React.FC = () => {
                 <span>Menu</span>
               </button>
 
-              <div className="min-w-0 rounded-2xl border border-slate-800 bg-ocean-950/88 px-3 py-1.5 shadow-xl backdrop-blur-md">
+              <div
+                onClick={admin.registerSecretTap}
+                className="min-w-0 cursor-pointer select-none rounded-2xl border border-slate-800 bg-ocean-950/88 px-3 py-1.5 shadow-xl backdrop-blur-md"
+              >
                 <div className="truncate text-sm font-bold leading-tight text-white">
                   {displayRace.name}
                 </div>

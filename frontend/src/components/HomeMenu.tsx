@@ -37,6 +37,7 @@ interface HomeMenuProps {
   onStopHistoricalRace: (slug: string) => void;
   onStartTutorial: () => void;
   onOpenGlossary: () => void;
+  onSecretTap?: () => void;
 }
 
 function formatDuration(min: number): string {
@@ -61,6 +62,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
   onStopHistoricalRace,
   onStartTutorial,
   onOpenGlossary,
+  onSecretTap,
 }) => {
   const [confirmStopKey, setConfirmStopKey] = useState<string | null>(null);
 
@@ -69,7 +71,10 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
       <div className="mx-auto max-w-5xl px-4 py-6 md:px-8 md:py-10">
         {/* Top Hero Header */}
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-cyan-500/20 pb-6">
-          <div className="flex items-center gap-3.5">
+          <div
+            onClick={onSecretTap}
+            className="flex cursor-pointer select-none items-center gap-3.5"
+          >
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/40">
               <Compass className="h-7 w-7" />
             </div>
@@ -78,7 +83,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                 Offshore 2D
               </h1>
               <p className="text-xs text-cyan-200/80 md:text-sm">
-                Navigation hauturière 100 % fair-play sur grand voilier — téléphone &amp; ordinateur
+                Course au large 100 % fair-play — jouable sur téléphone &amp; ordinateur
               </p>
             </div>
           </div>
@@ -90,7 +95,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                   <div className="text-xs font-bold text-white">
                     {user.displayName || user.email?.split("@")[0] || "Skipper"}
                   </div>
-                  <div className="text-[10px] text-emerald-300">Connecté • Sync multi-appareils</div>
+                  <div className="text-[10px] text-emerald-300">Connecté • Partie synchronisée</div>
                 </div>
                 <button
                   type="button"
@@ -107,7 +112,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                 onClick={onSignIn}
                 className="flex min-h-[44px] items-center gap-2 rounded-xl bg-cyan-500 px-4 text-xs font-bold text-ocean-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-400"
               >
-                <LogIn className="h-4 w-4" /> Sign in with Google
+                <LogIn className="h-4 w-4" /> Connexion Google
               </button>
             )}
           </div>
@@ -115,11 +120,11 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
 
         {/* Quick Action Cards: Tutoriel + Glossaire */}
         <section className="mb-8 grid gap-4 md:grid-cols-2">
-          <div className="flex flex-col justify-between rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-500/15 via-ocean-900/90 to-ocean-950 p-5 shadow-xl">
+          <div className="flex flex-col justify-between rounded-2xl border border-amber-400/45 bg-gradient-to-br from-amber-500/18 via-ocean-900/90 to-ocean-950 p-5 shadow-xl">
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-300">
-                  <GraduationCap className="h-3.5 w-3.5" /> Première traversée guidée
+                  <GraduationCap className="h-3.5 w-3.5" /> Idéal pour débuter
                 </span>
                 {bestTutorialMinutes !== null && (
                   <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-emerald-300">
@@ -127,10 +132,10 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
                   </span>
                 )}
               </div>
-              <h2 className="text-lg font-bold text-white">Tutoriel : Marseille → Ajaccio</h2>
+              <h2 className="text-lg font-bold text-white">Apprendre en jouant : Marseille → Ajaccio</h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Apprenez en jouant sur une vraie traversée en Méditerranée : zone morte, choix des
-                voiles, mode Vent fixe (TWA) et détour par le Mistral en 6 portes guidées.
+                Pas besoin d&apos;être marin ! Le jeu vous guide étape par étape : tourner la barre,
+                éviter le vent de face, choisir la bonne voile et profiter du Mistral.
               </p>
             </div>
             <button
@@ -139,19 +144,19 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
               className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-amber-400 text-sm font-bold text-ocean-950 shadow transition hover:bg-amber-300"
             >
               <Play className="h-4 w-4" />
-              {bestTutorialMinutes !== null ? "Rejouer le tutoriel" : "Lancer le tutoriel"}
+              {bestTutorialMinutes !== null ? "Rejouer le tutoriel" : "Commencer le tutoriel guidé"}
             </button>
           </div>
 
           <div className="flex flex-col justify-between rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/10 via-ocean-900/90 to-ocean-950 p-5 shadow-xl">
             <div>
               <span className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-cyan-500/20 px-2.5 py-1 text-[11px] font-bold text-cyan-300">
-                <BookOpen className="h-3.5 w-3.5" /> Guide de référence
+                <BookOpen className="h-3.5 w-3.5" /> Petit guide illustré
               </span>
-              <h2 className="text-lg font-bold text-white">Glossaire nautique</h2>
+              <h2 className="text-lg font-bold text-white">Comprendre les bases de la voile</h2>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Comprenez en français simple la différence entre les 5 voiles (Foc, Foc léger, Code
-                0, Gennaker, Spi), la lecture du vent (TWS, TWD, TWA) et les modes de pilotage.
+                Tout en français simple : quand utiliser chaque voile (Foc, Code 0, Gennaker,
+                Spinnaker) et comment lire la direction du vent sur la carte.
               </p>
             </div>
             <button
@@ -159,7 +164,7 @@ export const HomeMenu: React.FC<HomeMenuProps> = ({
               onClick={onOpenGlossary}
               className="mt-4 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-cyan-400/50 bg-cyan-500/15 text-sm font-bold text-cyan-200 transition hover:bg-cyan-500/25"
             >
-              <BookOpen className="h-4 w-4" /> Ouvrir le glossaire
+              <BookOpen className="h-4 w-4" /> Ouvrir le guide
             </button>
           </div>
         </section>

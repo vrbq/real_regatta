@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Compass, FlipHorizontal2, Sailboat, X } from "lucide-react";
+import { AlertTriangle, Check, Compass, FlipHorizontal2, Sailboat, Target, X } from "lucide-react";
 import { bestSailFor, computePolarData, computeSignedTwa, polarSpeed, SAIL_INFO, sailEfficiency } from "../engine/sailing";
 import type { TutorialHighlightTarget } from "../engine/tutorialMission";
 import type { Boat } from "../types";
@@ -9,6 +9,8 @@ interface CompassControlProps {
   boatClass?: string;
   highlightTarget?: TutorialHighlightTarget;
   recommendedSail?: Boat["current_sail"];
+  nextCheckpointName?: string;
+  onAimNextCheckpoint?: () => void;
   onPreviewHeading?: (hdg: number | null) => void;
   onUpdateControl: (payload: {
     mode?: "HDG" | "TWA";
@@ -45,6 +47,8 @@ export const CompassControl: React.FC<CompassControlProps> = ({
   boatClass = "class40",
   highlightTarget = "none",
   recommendedSail,
+  nextCheckpointName,
+  onAimNextCheckpoint,
   onPreviewHeading,
   onUpdateControl,
 }) => {
@@ -186,7 +190,7 @@ export const CompassControl: React.FC<CompassControlProps> = ({
         </div>
       )}
 
-      {/* Cap fixe vs Vent fixe Mode Toggle */}
+      {/* Cap libre vs Suivre le vent Mode Toggle */}
       <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-ocean-900/90 p-1">
         <button
           type="button"
@@ -199,7 +203,7 @@ export const CompassControl: React.FC<CompassControlProps> = ({
                 : "text-slate-300 hover:text-white"
           }`}
         >
-          CAP FIXE
+          CAP LIBRE
         </button>
         <button
           type="button"
@@ -212,9 +216,24 @@ export const CompassControl: React.FC<CompassControlProps> = ({
                 : "text-slate-300 hover:text-white"
           }`}
         >
-          {highlightTarget === "twa" ? "👇 VENT FIXE" : "VENT FIXE"}
+          {highlightTarget === "twa" ? "👇 SUIVRE LE VENT" : "SUIVRE LE VENT"}
         </button>
       </div>
+
+      {/* 1-click novice assist: aim straight (or best upwind tack) toward next gate */}
+      {onAimNextCheckpoint && (
+        <button
+          type="button"
+          onClick={onAimNextCheckpoint}
+          className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/12 px-3 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/20 active:scale-[0.98]"
+          title="Orienter automatiquement le bateau vers la prochaine porte (évite le vent de face)"
+        >
+          <Target className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+          <span className="truncate">
+            Viser : {nextCheckpointName || "prochaine porte"}
+          </span>
+        </button>
+      )}
 
       {boat.mode === "HDG" ? (
         /* Geographic Compass Rose for Cap fixe mode with optimal & No-Go colored arcs */

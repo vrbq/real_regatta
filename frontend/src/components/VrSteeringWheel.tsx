@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Lock, Sailboat, Unlock } from "lucide-react";
+import { Lock, Sailboat, Target, Unlock } from "lucide-react";
 import { computePolarData, computeSignedTwa, SAIL_INFO } from "../engine/sailing";
 import type { TutorialHighlightTarget } from "../engine/tutorialMission";
 import type { Boat } from "../types";
@@ -10,6 +10,7 @@ interface VrSteeringWheelProps {
   compact?: boolean;
   previewStats?: { speedKt: number; dist12hNm: number } | null;
   highlightTarget?: TutorialHighlightTarget;
+  onAimNextCheckpoint?: () => void;
   onUpdateControl: (payload: {
     mode?: "HDG" | "TWA";
     target_value?: number;
@@ -48,6 +49,7 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
   compact = false,
   previewStats = null,
   highlightTarget = "none",
+  onAimNextCheckpoint,
   onUpdateControl,
   onPreviewHeading,
   onOpenSails,
@@ -384,6 +386,18 @@ export const VrSteeringWheel: React.FC<VrSteeringWheelProps> = ({
             {Math.abs(Math.round(boat.twa))}° {tackLabel}
           </span>
         </button>
+
+        {onAimNextCheckpoint && (
+          <button
+            type="button"
+            onClick={onAimNextCheckpoint}
+            title="Viser automatiquement la prochaine porte"
+            className="flex min-h-[38px] items-center gap-1 rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-2.5 text-[11px] font-bold text-emerald-200 shadow-lg backdrop-blur-md active:scale-95"
+          >
+            <Target className="h-3.5 w-3.5 text-emerald-300" />
+            <span>Porte</span>
+          </button>
+        )}
 
         {onOpenTwaSheet && (
           <button

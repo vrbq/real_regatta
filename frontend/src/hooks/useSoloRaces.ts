@@ -104,7 +104,7 @@ function createInitialSoloState(race: RaceConfig): SoloRaceState {
     routeWaypoints: [],
     simTimeMs: nowMs,
     simStartMs: nowMs,
-    speedMultiplier: Math.max(10, Math.min(180, race.time_scale || 60)),
+    speedMultiplier: 1, // Temps réel par défaut (accélération réservée au mode Admin)
     paused: false,
   };
 }

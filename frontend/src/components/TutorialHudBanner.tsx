@@ -27,6 +27,7 @@ interface TutorialHudBannerProps {
   awaitingAction: boolean;
   resumeToast: string | null;
   speedMultiplier: number;
+  isAdminCheat?: boolean;
   onTogglePause: () => void;
   onConfirmResume: () => void;
   onChangeSpeed: (mult: number) => void;
@@ -65,6 +66,7 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
   awaitingAction,
   resumeToast,
   speedMultiplier,
+  isAdminCheat = false,
   onTogglePause,
   onConfirmResume,
   onChangeSpeed,
@@ -141,12 +143,12 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
         </button>
 
         <div className="flex shrink-0 items-center gap-1">
-          {minimized && !completed && (
+          {isAdminCheat && minimized && !completed && (
             <button
               type="button"
               onClick={onFastForward30m}
               className="flex h-8 items-center gap-0.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2 font-mono text-[10px] font-bold text-amber-200"
-              title="Avancer de 30 minutes simulées"
+              title="Admin : Avancer de 30 minutes simulées"
             >
               <FastForward className="h-3 w-3" /> +30m
             </button>
@@ -325,48 +327,55 @@ export const TutorialHudBanner: React.FC<TutorialHudBannerProps> = ({
 
               <p className="text-[11px] italic text-slate-400">💡 {current.hint}</p>
 
-              {/* Time & Step Controls */}
+              {/* Time & Step Controls (normal mode: Pause/Play only; speed & skip reserved for Admin mode) */}
               <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={onTogglePause}
-                    className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-slate-700 bg-ocean-900 text-slate-200 hover:border-cyan-400"
+                    className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-700 bg-ocean-900 px-2.5 text-[11px] font-semibold text-slate-200 hover:border-cyan-400"
                     title={paused ? "Reprendre" : "Pause"}
                   >
                     {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                    <span>{paused ? "Reprendre" : "Pause"}</span>
                   </button>
-                  {[60, 180].map((mult) => (
-                    <button
-                      key={mult}
-                      type="button"
-                      onClick={() => onChangeSpeed(mult)}
-                      className={`min-h-[36px] rounded-lg px-2 font-mono text-[11px] font-bold ${
-                        speedMultiplier === mult
-                          ? "bg-cyan-500 text-ocean-950"
-                          : "border border-slate-700 bg-ocean-900 text-slate-300"
-                      }`}
-                    >
-                      ×{mult}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={onFastForward30m}
-                    className="flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 font-mono text-[11px] font-bold text-amber-200 hover:bg-amber-500/25"
-                    title="Avancer de 30 minutes simulées"
-                  >
-                    <FastForward className="h-3.5 w-3.5" /> +30m
-                  </button>
+                  {isAdminCheat && (
+                    <>
+                      {[60, 180].map((mult) => (
+                        <button
+                          key={mult}
+                          type="button"
+                          onClick={() => onChangeSpeed(mult)}
+                          className={`min-h-[36px] rounded-lg px-2 font-mono text-[11px] font-bold ${
+                            speedMultiplier === mult
+                              ? "bg-amber-400 text-ocean-950"
+                              : "border border-amber-500/40 bg-ocean-900 text-amber-200"
+                          }`}
+                        >
+                          ×{mult}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={onFastForward30m}
+                        className="flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 font-mono text-[11px] font-bold text-amber-200 hover:bg-amber-500/25"
+                        title="Admin : Avancer de 30 minutes simulées"
+                      >
+                        <FastForward className="h-3.5 w-3.5" /> +30m
+                      </button>
+                    </>
+                  )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onSkipStep}
-                  className="flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 px-2.5 text-[11px] font-medium text-slate-300 hover:border-slate-500 hover:text-white"
-                >
-                  Passer <SkipForward className="h-3 w-3" />
-                </button>
+                {isAdminCheat && (
+                  <button
+                    type="button"
+                    onClick={onSkipStep}
+                    className="flex min-h-[36px] items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/20"
+                  >
+                    Passer <SkipForward className="h-3 w-3" />
+                  </button>
+                )}
               </div>
             </>
           )}

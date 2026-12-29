@@ -1,5 +1,5 @@
-import React from "react";
-import { Check, CloudRain, Navigation, Ruler, Snowflake, Trash2, Undo2, X } from "lucide-react";
+import React, { useState } from "react";
+import { Check, CloudRain, Navigation, Ruler, Snowflake, Trash2, Undo2, Wrench, X } from "lucide-react";
 import {
   computeRouteChainDistanceNm,
   computeRulerMetrics,
@@ -53,8 +53,9 @@ export const MapToolsBar: React.FC<MapToolsBarProps> = ({
   showIceZone,
   onToggleIceZone,
   isIceZoneRelevant,
-  portraitTopClass = "top-[146px]",
+  portraitTopClass = "top-[104px]",
 }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
   const isDesktop = layout === "desktop";
   const isLandscape = layout === "landscape-mobile";
   const isPortrait = layout === "portrait-mobile";
@@ -65,115 +66,129 @@ export const MapToolsBar: React.FC<MapToolsBarProps> = ({
 
   const toggleTool = (target: MapToolMode) => {
     onChangeToolMode(toolMode === target ? "none" : target);
+    setMenuOpen(false);
   };
 
-  // Position of the compact tool buttons per viewport layout
+  // Position of the single compact "Outils" button per viewport layout
   const toolbarPosClass = isDesktop
-    ? "left-[368px] top-20 flex-row"
+    ? "left-[368px] top-20"
     : isLandscape
-      ? "left-2 top-[54px] flex-row"
-      : `left-2 ${portraitTopClass} flex-col`;
+      ? "left-2 top-[54px]"
+      : `left-2 ${portraitTopClass}`;
 
   // Position of the active tool info pill (Ruler / Route) per viewport layout
   const bannerPosClass = isDesktop
-    ? "left-[368px] top-[130px]"
+    ? "left-[368px] top-[132px]"
     : isLandscape
-      ? "left-[176px] top-[54px] right-[58px]"
-      : `left-[58px] right-[58px] ${portraitTopClass}`;
+      ? "left-[110px] top-[54px] right-2"
+      : `left-2 right-2 ${portraitTopClass} mt-12`;
+
+  const hasActiveTool = toolMode !== "none" || routeWaypoints.length > 0;
 
   return (
     <>
-      {/* Map Tool Buttons */}
-      <div
-        className={`pointer-events-auto fixed z-20 flex items-center gap-1.5 rounded-2xl border border-slate-700/80 bg-ocean-950/88 p-1 shadow-xl backdrop-blur-md ${toolbarPosClass}`}
-      >
-        {/* Ruler Tool */}
+      {/* Single Collapsible "Outils" Button + Popover Menu (keeps map clean & novice-friendly!) */}
+      <div className={`pointer-events-auto fixed z-20 ${toolbarPosClass}`}>
         <button
           type="button"
-          onClick={() => toggleTool("ruler")}
-          title="Règle de distance, cap et temps estimé"
-          aria-label="Outil règle de distance"
-          className={`flex items-center justify-center gap-1.5 rounded-xl font-bold transition active:scale-95 ${
-            isDesktop ? "min-h-[38px] px-2.5 text-xs" : "h-9 w-9"
-          } ${
-            toolMode === "ruler"
-              ? "bg-sky-400 text-ocean-950 shadow"
-              : "text-sky-300 hover:bg-ocean-900"
+          onClick={() => setMenuOpen((v) => !v)}
+          title="Outils de carte (règle, tracer une route, météo)"
+          aria-label="Outils de carte"
+          className={`flex min-h-[38px] items-center gap-1.5 rounded-2xl border px-3 py-1.5 text-xs font-bold shadow-xl backdrop-blur-md transition active:scale-95 ${
+            menuOpen || hasActiveTool
+              ? "border-cyan-400/70 bg-cyan-500/20 text-cyan-200"
+              : "border-slate-700/80 bg-ocean-950/88 text-slate-200 hover:border-cyan-400/50"
           }`}
         >
-          <Ruler className="h-4 w-4 shrink-0" />
-          {isDesktop && <span>Règle</span>}
+          <Wrench className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+          <span>Outils</span>
+          {routeWaypoints.length > 0 && (
+            <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-purple-400 px-1 font-mono text-[9px] font-extrabold text-ocean-950">
+              {routeWaypoints.length}
+            </span>
+          )}
         </button>
 
-        {/* Multi-Waypoint Route Tool */}
-        {canEditRoute && (
-          <button
-            type="button"
-            onClick={() => toggleTool("route")}
-            title="Tracer une route multi-waypoints sur la carte"
-            aria-label="Route multi-waypoints"
-            className={`relative flex items-center justify-center gap-1.5 rounded-xl font-bold transition active:scale-95 ${
-              isDesktop ? "min-h-[38px] px-2.5 text-xs" : "h-9 w-9"
-            } ${
-              toolMode === "route"
-                ? "bg-purple-400 text-ocean-950 shadow"
-                : routeWaypoints.length > 0
-                  ? "bg-purple-500/20 text-purple-200 ring-1 ring-purple-400/50"
-                  : "text-purple-300 hover:bg-ocean-900"
-            }`}
-          >
-            <Navigation className="h-4 w-4 shrink-0" />
-            {isDesktop && (
-              <span>
-                Route{routeWaypoints.length > 0 ? ` (${routeWaypoints.length})` : ""}
-              </span>
-            )}
-            {!isDesktop && routeWaypoints.length > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-purple-400 px-1 font-mono text-[9px] font-extrabold text-ocean-950">
-                {routeWaypoints.length}
-              </span>
-            )}
-          </button>
-        )}
+        {menuOpen && (
+          <div className="mt-1.5 w-52 space-y-1 rounded-2xl border border-cyan-500/30 bg-ocean-950/96 p-1.5 shadow-2xl backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => toggleTool("ruler")}
+              className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-semibold transition ${
+                toolMode === "ruler"
+                  ? "bg-sky-400 text-ocean-950 font-bold"
+                  : "text-slate-200 hover:bg-ocean-900"
+              }`}
+            >
+              <Ruler className="h-4 w-4 shrink-0 text-sky-400" />
+              <div className="min-w-0">
+                <div>Mesurer (Règle)</div>
+                <div className="text-[10px] opacity-75">Distance et temps estimé</div>
+              </div>
+            </button>
 
-        {/* Weather Isobars (D / A) Toggle */}
-        {showIsobarToggle && (
-          <button
-            type="button"
-            onClick={onToggleIsobars}
-            title="Afficher / masquer les isobares et dépressions (D / A)"
-            aria-label="Isobares météo"
-            className={`flex items-center justify-center gap-1.5 rounded-xl font-bold transition active:scale-95 ${
-              isDesktop ? "min-h-[38px] px-2.5 text-xs" : "h-9 w-9"
-            } ${
-              showIsobars
-                ? "bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50"
-                : "text-slate-400 hover:bg-ocean-900 hover:text-slate-200"
-            }`}
-          >
-            <CloudRain className="h-4 w-4 shrink-0" />
-            {isDesktop && <span>Isobares</span>}
-          </button>
-        )}
+            {canEditRoute && (
+              <button
+                type="button"
+                onClick={() => toggleTool("route")}
+                className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-semibold transition ${
+                  toolMode === "route"
+                    ? "bg-purple-400 text-ocean-950 font-bold"
+                    : "text-slate-200 hover:bg-ocean-900"
+                }`}
+              >
+                <Navigation className="h-4 w-4 shrink-0 text-purple-400" />
+                <div className="min-w-0">
+                  <div>
+                    Tracer une route{routeWaypoints.length > 0 ? ` (${routeWaypoints.length})` : ""}
+                  </div>
+                  <div className="text-[10px] opacity-75">Placer des étapes sur la carte</div>
+                </div>
+              </button>
+            )}
 
-        {/* Ice Exclusion Zone (ZEA) Toggle — visible on Tour du Monde or when active */}
-        {(isIceZoneRelevant || showIceZone) && (
-          <button
-            type="button"
-            onClick={onToggleIceZone}
-            title="Zone d'Exclusion Antarctique (ZEA — glaces)"
-            aria-label="Zone d'exclusion des glaces"
-            className={`flex items-center justify-center gap-1.5 rounded-xl font-bold transition active:scale-95 ${
-              isDesktop ? "min-h-[38px] px-2.5 text-xs" : "h-9 w-9"
-            } ${
-              showIceZone
-                ? "bg-rose-500/25 text-rose-200 ring-1 ring-rose-400/60"
-                : "text-slate-400 hover:bg-ocean-900 hover:text-rose-300"
-            }`}
-          >
-            <Snowflake className="h-4 w-4 shrink-0" />
-            {isDesktop && <span>ZEA Glaces</span>}
-          </button>
+            {showIsobarToggle && (
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleIsobars();
+                  setMenuOpen(false);
+                }}
+                className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-left text-xs font-semibold transition ${
+                  showIsobars
+                    ? "bg-cyan-500/20 text-cyan-200"
+                    : "text-slate-300 hover:bg-ocean-900"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <CloudRain className="h-4 w-4 shrink-0 text-cyan-400" />
+                  <span>Dépressions (D / A)</span>
+                </span>
+                <span className="text-[10px] font-bold">{showIsobars ? "ON" : "OFF"}</span>
+              </button>
+            )}
+
+            {(isIceZoneRelevant || showIceZone) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleIceZone();
+                  setMenuOpen(false);
+                }}
+                className={`flex min-h-[40px] w-full items-center justify-between gap-2 rounded-xl px-2.5 text-left text-xs font-semibold transition ${
+                  showIceZone
+                    ? "bg-rose-500/20 text-rose-200"
+                    : "text-slate-300 hover:bg-ocean-900"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Snowflake className="h-4 w-4 shrink-0 text-rose-400" />
+                  <span>Zone des glaces</span>
+                </span>
+                <span className="text-[10px] font-bold">{showIceZone ? "ON" : "OFF"}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 

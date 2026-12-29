@@ -121,7 +121,7 @@ function createInitialHistoricalState(edition: HistoricalEdition): HistoricalRac
     routeWaypoints: [],
     simTimeMs: startMs,
     simStartMs: startMs,
-    speedMultiplier: 360, // 6h simulées / min par défaut pour vivre le Vendée Globe dynamiquement
+    speedMultiplier: 1, // Temps réel par défaut (accélération réservée au mode Admin)
     paused: false,
   };
 }
